@@ -97,3 +97,4 @@ Note: before tagging, the pipeline was smoke-tested end to end with placeholder 
 
 | Date | Change | Reason |
 |---|---|---|
+| 2026-11-08 | Code fixes found by the test suite: premium-adjusted delta formula (unused by the strategy), episode start base, and a bar closing exactly at 17:00 NY now counts in the session it ends | Bugs, not rule changes. Fixed before any real rates were loaded |

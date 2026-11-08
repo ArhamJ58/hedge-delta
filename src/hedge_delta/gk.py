@@ -41,7 +41,7 @@ def put_forward_delta(S, K, tau, sigma, r_d, r_f):
 def put_premium_adjusted_delta(S, K, tau, sigma, r_d, r_f):
     """Spot delta net of the USD premium (the USD/JPY market quoting convention)."""
     _, d2 = d1_d2(S, K, tau, sigma, r_d, r_f)
-    return -np.exp(-r_f * tau) * (K / S) * norm.cdf(-d2)
+    return -np.exp(-r_d * tau) * (K / S) * norm.cdf(-d2)
 
 
 def gamma(S, K, tau, sigma, r_d, r_f):

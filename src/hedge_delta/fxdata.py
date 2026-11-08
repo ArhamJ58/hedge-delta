@@ -36,7 +36,7 @@ def align_weeks(m1: pd.Series) -> tuple[pd.Series, pd.Series]:
     """
     m1 = m1[~m1.index.duplicated(keep="last")].sort_index()
     close_ny = (m1.index + pd.Timedelta(minutes=1)).tz_convert(NEW_YORK)
-    session = (close_ny + pd.Timedelta(hours=7)).tz_localize(None)
+    session = (close_ny - pd.Timedelta(1, "ns") + pd.Timedelta(hours=7)).tz_localize(None)
     week = session.to_period("W-FRI")
     stamps = pd.Series(close_ny, index=m1.index)
     first = stamps.groupby(week).min()
@@ -67,7 +67,7 @@ def daily_from_m1(m1: pd.Series) -> pd.DataFrame:
     m1 = m1[~m1.index.duplicated(keep="last")].sort_index()
     close_time = m1.index + pd.Timedelta(minutes=1)          # label each bar by its close
     bars = pd.Series(m1.to_numpy(), index=close_time)
-    day = trading_day(bars.index)
+    day = trading_day(bars.index - pd.Timedelta(1, "ns"))   # a bar closing at 17:00 belongs to that session
     frame = pd.DataFrame({"px": bars.to_numpy(), "day": day}, index=bars.index)
 
     close = frame.groupby("day")["px"].last()
@@ -75,10 +75,10 @@ def daily_from_m1(m1: pd.Series) -> pd.DataFrame:
 
     five = bars.resample(RV_SAMPLE, label="right", closed="right").last().dropna()
     r = np.log(five).diff()
-    r_day = trading_day(r.index)
+    r_day = trading_day(r.index - pd.Timedelta(1, "ns"))
     same = pd.Series(r_day, index=r.index) == pd.Series(r_day, index=r.index).shift(1)
     r = r[same.to_numpy()]                                    # no return across session breaks
-    rv = (r**2).groupby(trading_day(r.index)).sum()
+    rv = (r**2).groupby(trading_day(r.index - pd.Timedelta(1, "ns"))).sum()
 
     out = pd.DataFrame({"close": close, "bars": count}).join(rv.rename("rv"))
     out.loc[out["bars"] < MIN_BARS, "rv"] = np.nan

@@ -54,8 +54,8 @@ def episode_return(frame: pd.DataFrame, start: str, end: str) -> float:
     w = frame["wealth_jpy"].loc[start:end]
     if len(w) < 2:
         return np.nan
-    prev = frame["wealth_jpy"].loc[:start]
-    base = prev.iloc[-2] if len(prev) >= 2 else w.iloc[0]
+    before = frame["wealth_jpy"].loc[:pd.Timestamp(start) - pd.Timedelta(days=1)]
+    base = before.iloc[-1] if len(before) else w.iloc[0]   # last close before the episode starts
     return float(w.iloc[-1] / base - 1)
 
 
