@@ -308,25 +308,25 @@ def captions(out: dict) -> dict[str, str]:
     g, mk = out["greeks"].iloc[-1], out["market"]
     h100 = out["episodes"]["H100"] * 100
     return {
-        "exhibit1_wealth_drawdown.png":
+        "fig1_wealth_drawdown.png":
             f"JPY wealth indexed to 100 on 1 Jan 2016, and decline from the running peak. H-matched holds SP's "
             f"average test-period hedge ratio as a constant. Maximum drawdown: {dd}.",
-        "exhibit2_hedge_ratio.png":
+        "fig2_hedge_ratio.png":
             "USD/JPY at the 17:00 New York close and the SP hedge ratio. Kappa was chosen on 2006-2015 only; "
             "2016 onwards is the test period.",
-        "exhibit3_convexity.png":
+        "fig3_convexity.png":
             f"Non-overlapping 21-day periods in the test window ({len(_blocks(f['SP']))} periods). Lines join mean "
             "returns in eight bins of USD/JPY change; the outer bins hold the 6% most extreme periods.",
-        "exhibit4_episodes.png":
+        "fig4_episodes.png":
             "JPY return from the last close before each episode to its end. Fully hedged returned "
             f"{_signed(h100.min(), 1, '%')} to {_signed(h100.max(), 1, '%')} in every episode.",
-        "exhibit5_delta_profile.png":
+        "fig5_delta_profile.png":
             f"Hedge ratio is the put's forward delta, gamma is its slope. Strike {g['strike']:.1f}, volatility "
             f"{g['sigma'] * 100:.1f}%, rates as of {mk.close.index[-1]:%d %b %Y}.",
-        "exhibit6_robustness.png":
+        "fig6_robustness.png":
             "Tail loss is the average of the worst 5% of non-overlapping 21-day periods. Negative tail-loss "
             "change means SP lost less. Stationary block bootstrap, mean block 21 days, 10,000 draws.",
-        "exhibit7_cost_of_protection.png":
+        "fig7_cost_of_protection.png":
             "Basis points a year on average USD asset value, in JPY. Carry is the cost of the forward points; "
             "hedge price P&L is forward P&L before carry; net is carry plus price P&L plus trading costs.",
     }
@@ -335,10 +335,105 @@ def captions(out: dict) -> dict[str, str]:
 def make_all(out: dict, out_dir: Path, placeholder: bool) -> list[Path]:
     d = Path(out_dir) / "charts"
     d.mkdir(parents=True, exist_ok=True)
-    fns = [("exhibit1_wealth_drawdown.png", exhibit1), ("exhibit2_hedge_ratio.png", exhibit2),
-           ("exhibit3_convexity.png", exhibit3), ("exhibit4_episodes.png", exhibit4),
-           ("exhibit5_delta_profile.png", exhibit5), ("exhibit6_robustness.png", exhibit6),
-           ("exhibit7_cost_of_protection.png", exhibit7)]
+    fns = [("fig1_wealth_drawdown.png", exhibit1), ("fig2_hedge_ratio.png", exhibit2),
+           ("fig3_convexity.png", exhibit3), ("fig4_episodes.png", exhibit4),
+           ("fig5_delta_profile.png", exhibit5), ("fig6_robustness.png", exhibit6),
+           ("fig7_cost_of_protection.png", exhibit7)]
     paths = [fn(out, d / name, placeholder) for name, fn in fns]
+    plt.close("all")
+    return paths
+
+
+# --- addendum figures (prereg-v1.1/1.2), drawn from outputs/extras.pkl ----------------------------
+def figure8(x: dict, path: Path, placeholder: bool) -> Path:
+    """Theta at the forecast vol against gamma on realised moves, per calendar year."""
+    a = x["predeclared"]["attribution_annual"]
+    years = a.index.to_numpy()
+    fig, ax = style.figure(4.4)
+    w = 0.38
+    ax.bar(years - w / 2, -a["theta"], width=w * 0.95, color=STEEL, label="Theta at HAR vol (paid by a put buyer)")
+    ax.bar(years + w / 2, a["gamma"], width=w * 0.95, color=NAVY, label="Gamma on realised moves (paid by the replicator)")
+    ax.axvline(2015.5, color=TEXT_2, lw=0.8, ls=(0, (3, 2)))
+    ax.text(2015.6, 0.78, "test period", transform=ax.get_xaxis_transform(), fontsize=9, color=TEXT_2, va="top")
+    ax.set_xticks(years[::2])
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(years[0] - 0.7, years[-1] + 0.7)
+    ax.set_ylabel("bp of notional")
+    ax.set_ylim(0, max((-a["theta"]).max(), a["gamma"].max()) * 1.3)
+    ax.legend(loc="upper left", ncol=1)
+    style.title(ax, "Cost of the reference put each year, 2006-2026")
+    return style.save(fig, path, placeholder)
+
+
+def figure9(x: dict, path: Path, placeholder: bool) -> Path:
+    """Quarterly realised vol of the 1-year forward against the average HAR forecast."""
+    q = x["predeclared"]["quarterly_vol"].iloc[1:-1] * 1
+    test = q.index >= TEST_START
+    fig, ax = style.figure(4.8)
+    ax.grid(True, axis="both")
+    ax.scatter(q.loc[~test, "har"] * 100, q.loc[~test, "realised"] * 100, s=22, color=LIGHT, label="2006-2015", zorder=3)
+    ax.scatter(q.loc[test, "har"] * 100, q.loc[test, "realised"] * 100, s=24, color=NAVY, label="2016-2026", zorder=4)
+    hi = float(max(q["har"].max(), q["realised"].max()) * 100 * 1.05)
+    ax.plot([0, hi], [0, hi], color="#888888", lw=0.8, zorder=2)
+    ax.text(hi * 0.62, hi * 0.66, "realised = forecast", rotation=45, fontsize=9, color=TEXT_2, ha="center",
+            va="center", rotation_mode="anchor")
+    ax.set_xlim(0, hi)
+    ax.set_ylim(0, hi)
+    ax.set_aspect("equal", adjustable="box")
+    ax.xaxis.set_major_formatter(PercentFormatter(decimals=0))
+    ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
+    ax.set_xlabel("Average HAR forecast over the quarter")
+    ax.set_ylabel("Realised volatility")
+    ax.legend(loc="upper left")
+    style.title(ax, "Realised against forecast USD/JPY volatility, by quarter")
+    return style.save(fig, path, placeholder)
+
+
+def figure10(x: dict, path: Path, placeholder: bool) -> Path:
+    """Exploratory: SP minus H-matched return per calendar year."""
+    ys = x["exploratory"]["year_split"]
+    fig, ax = style.figure(3.8)
+    cols = [NAVY if v >= 0 else STEEL for v in ys["diff_pt"]]
+    ax.bar(ys.index, ys["diff_pt"], color=cols, width=0.7, zorder=3)
+    ax.axhline(0, color="#888888", lw=0.8, zorder=4)
+    for yr, v in ys["diff_pt"].items():
+        ax.annotate(_signed(v, 1), (yr, v), xytext=(0, 3 if v >= 0 else -3), textcoords="offset points",
+                    ha="center", va="bottom" if v >= 0 else "top", fontsize=8.5, color=TEXT_2)
+    ax.set_xticks(ys.index)
+    ax.tick_params(axis="x", length=0)
+    ax.spines["bottom"].set_visible(False)
+    ax.set_ylabel("Percentage points")
+    lo, hi = ys["diff_pt"].min(), ys["diff_pt"].max()
+    ax.set_ylim(lo - 1.0, hi + 1.0)
+    style.title(ax, "SP return minus H-matched return, by year (exploratory)")
+    return style.save(fig, path, placeholder)
+
+
+def figure11(x: dict, out: dict, path: Path, placeholder: bool) -> Path:
+    """Context: SP's hedge ratio next to Japanese life insurers' reported hedge ratios."""
+    h = out["frames"]["SP"]["h"].loc["2016-01-01":] * 100
+    lif = x["exploratory"]["lifers"]["lifers"] * 100
+    fig, ax = style.figure(4.0)
+    ax.step(h.index, h, where="post", color=NAVY, lw=0.9, alpha=0.9, label="SP hedge ratio (daily)")
+    ax.plot(lif.index, lif, color=AMBER, lw=0.9, ls=(0, (2, 2)), marker="o", ms=5,
+            label="Nine large life insurers, reported")
+    ax.set_ylim(0, 100)
+    ax.yaxis.set_major_locator(MultipleLocator(25))
+    ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
+    ax.set_ylabel("Hedge ratio")
+    ax.set_xlim(h.index[0], h.index[-1])
+    _years(ax)
+    ax.legend(loc="upper left", ncol=2)
+    style.title(ax, "SP hedge ratio and Japanese life insurers' hedge ratios (context)")
+    return style.save(fig, path, placeholder)
+
+
+def make_extras(out: dict, x: dict, out_dir: Path, placeholder: bool) -> list[Path]:
+    d = Path(out_dir) / "charts"
+    d.mkdir(parents=True, exist_ok=True)
+    paths = [figure8(x, d / "fig8_greeks_cost.png", placeholder),
+             figure9(x, d / "fig9_vol_forecast.png", placeholder),
+             figure10(x, d / "fig10_year_split.png", placeholder),
+             figure11(x, out, d / "fig11_lifers.png", placeholder)]
     plt.close("all")
     return paths

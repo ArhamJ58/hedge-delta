@@ -32,6 +32,7 @@ class Market:
     r_usd: pd.Series
     r_jpy: pd.Series
     basis: float = 0.0030
+    asset_return: pd.Series | None = None   # optional simple daily return of the USD asset (default: T-bill)
 
     def __post_init__(self):
         idx = self.close.index
@@ -42,6 +43,8 @@ class Market:
         self.cost_history = (full_u - full_j + self.basis).dropna()
         self.r_usd = self.r_usd.reindex(self.r_usd.index.union(idx)).ffill().reindex(idx)
         self.r_jpy = self.r_jpy.reindex(self.r_jpy.index.union(idx)).ffill().reindex(idx)
+        if self.asset_return is not None:
+            self.asset_return = self.asset_return.reindex(idx).fillna(0.0)
 
     @property
     def cost(self) -> pd.Series:
@@ -73,7 +76,8 @@ Strategy = Callable[[int, dict], tuple]
 
 
 def run(market: Market, strategy: Strategy, name: str, costs: Costs = Costs(),
-        notional_usd: float = 100e6, params: dict | None = None) -> Result:
+        notional_usd: float = 100e6, params: dict | None = None, resize_monthly: bool = False) -> Result:
+    """resize_monthly (off in the locked run): at each roll, convert all yen cash into the USD asset."""
     idx = market.close.index
     S = market.close.to_numpy(float)
     ru = market.r_usd.to_numpy(float)
@@ -81,6 +85,8 @@ def run(market: Market, strategy: Strategy, name: str, costs: Costs = Costs(),
     c = market.basis
     roll = month_end_flags(idx)
     days = np.r_[0, np.diff(idx.values).astype("timedelta64[D]").astype(int)]
+    ar = getattr(market, "asset_return", None)
+    ar = None if ar is None else ar.reindex(idx).fillna(0.0).to_numpy(float)
 
     def next_month_end(ts: pd.Timestamp) -> pd.Timestamp:
         """Rolling on the last trading day of a month: new lots mature at the end of next month."""
@@ -94,7 +100,7 @@ def run(market: Market, strategy: Strategy, name: str, costs: Costs = Costs(),
     for i, ts in enumerate(idx):
         dt = days[i] / 365.0
         if i > 0:
-            A *= np.exp(ru[i - 1] * dt)
+            A *= (1.0 + ar[i]) if ar is not None else np.exp(ru[i - 1] * dt)
             cash *= np.exp(rj[i - 1] * dt)
         tau = max((maturity - ts).days, 0) / 365.0
         F = S[i] * np.exp((rj[i] - ru[i] - c) * tau)
@@ -107,6 +113,9 @@ def run(market: Market, strategy: Strategy, name: str, costs: Costs = Costs(),
                 tcost += abs(N) * costs.roll_pips * PIP * costs.scale
             maturity = next_month_end(ts)
             tau = max((maturity - ts).days, 0) / 365.0
+            if resize_monthly and i > 0:
+                A += cash / S[i]
+                cash = 0.0
             F = S[i] * np.exp((rj[i] - ru[i] - c) * tau)
         state.update(i=i, ts=ts, A=A, N=N, roll=bool(roll[i]), h_held=h_held)
         h_target, trade = strategy(i, state)

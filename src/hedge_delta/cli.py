@@ -1,4 +1,4 @@
-"""python -m hedge_delta <build-fx | run | today>"""
+"""python -m hedge_delta <build-fx | run | render | extras | today>"""
 from __future__ import annotations
 
 import argparse
@@ -82,9 +82,47 @@ def cmd_render(args) -> int:
         out = pickle.load(fh)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = charts.make_all(out, out_dir, placeholder)
-    md = report.write(out, out_dir, placeholder)
+    x = None if placeholder else _load_extras(run)
+    if x is not None:
+        paths += charts.make_extras(out, x, out_dir, placeholder)
+    md = report.write(out, out_dir, placeholder, x)
     print(f"Wrote {md} and {len(paths)} charts in {out_dir / 'charts'}")
     print(report.headline(out))
+    return 0
+
+
+def _load_extras(run_path: Path):
+    path = run_path.parent / "extras.pkl"
+    if not path.exists():
+        return None
+    with open(path, "rb") as fh:
+        return pickle.load(fh)
+
+
+def cmd_extras(args) -> int:
+    """Run the addendum items once (prereg-v1.1/1.2) from outputs/run.pkl into outputs/extras.pkl."""
+    from . import charts, extras, rates, report
+    run = OUT / "run.pkl"
+    if not run.exists():
+        print(f"{run} not found. Run the study first.", file=sys.stderr)
+        return 2
+    target = OUT / "extras.pkl"
+    if target.exists() and not args.force:
+        print(f"{target} already exists. Use `render` to redraw, or --force to re-run.", file=sys.stderr)
+        return 2
+    before = extras.sha256(run)
+    with open(run, "rb") as fh:
+        out = pickle.load(fh)
+    x = extras.run_extras(out, rates.fetch(rates.UST_10Y, FRED), n_boot=args.n_boot)
+    x["meta"] = {"run_sha256": before, "prereg_tag": "prereg-v1.2", "n_boot": args.n_boot, "seed": 7}
+    if extras.sha256(run) != before:
+        print("run.pkl changed while running extras. Stopping.", file=sys.stderr)
+        return 3
+    with open(target, "wb") as fh:
+        pickle.dump(x, fh)
+    charts.make_extras(out, x, OUT, False)
+    report.write(out, OUT, False, x)
+    print(f"Wrote {target}, {OUT / 'exploratory.md'} and the addendum section of {OUT / 'results.md'}")
     return 0
 
 
@@ -237,6 +275,10 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--out", help="output directory (default: the pickle's directory)")
     d.add_argument("--placeholder", action="store_true", help="label as synthetic (implied for outputs/placeholder)")
     d.set_defaults(fn=cmd_render)
+    x = sub.add_parser("extras", help="run the pre-registration addendum items once into outputs/extras.pkl")
+    x.add_argument("--n-boot", type=int, default=10_000)
+    x.add_argument("--force", action="store_true")
+    x.set_defaults(fn=cmd_extras)
     t = sub.add_parser("today", help="hedge ratio and Greeks for a spot level")
     t.add_argument("--spot", type=float, help="default: last close in the data")
     t.add_argument("--r-usd", type=float)

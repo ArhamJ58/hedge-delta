@@ -98,7 +98,7 @@ def test_placeholder_run_defaults_to_placeholder_subdirectory(tmp_path, monkeypa
     from hedge_delta import charts, study
     monkeypatch.setattr(study, "run_all", lambda *a, **k: {"stub": 1})
     monkeypatch.setattr(charts, "make_all", lambda out, d, ph: [])
-    monkeypatch.setattr(report, "write", lambda out, d, ph: d / "results.md")
+    monkeypatch.setattr(report, "write", lambda out, d, ph, x=None: d / "results.md")
     monkeypatch.setattr(report, "headline", lambda out: "stub")
 
     # Act
@@ -133,7 +133,7 @@ def test_render_loads_pickle_and_does_not_rerun_the_study(tmp_path, monkeypatch)
     seen = {}
     monkeypatch.setattr(study, "run_all", lambda *a, **k: pytest.fail("render must not re-run the study"))
     monkeypatch.setattr(charts, "make_all", lambda out, d, ph: seen.update(out=out, placeholder=ph) or [])
-    monkeypatch.setattr(report, "write", lambda out, d, ph: d / "results.md")
+    monkeypatch.setattr(report, "write", lambda out, d, ph, x=None: d / "results.md")
     monkeypatch.setattr(report, "headline", lambda out: "stub")
 
     # Act

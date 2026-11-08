@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USD/JPY hedge ratio, 2026-10-30</title>
+<style>
+body{background:#fff;color:#222222;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;font-size:13px;line-height:1.35;margin:0}
+.page{max-width:780px;margin:0 auto;padding:22px 20px 18px}
+h1{font-size:18px;margin:0 0 10px;font-weight:bold}
+.tag{float:right;font-size:11px;color:#B03A2E}
+.lead{margin:0 0 4px;font-size:14px}
+h2{font-size:13px;margin:18px 0 4px;color:#222222}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:3px 6px;border-bottom:1px solid #D9DCE0;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:#555555;font-weight:bold}
+.grid tbody tr:nth-child(3) td{background:#F1F1F1}
+.cols{display:flex;gap:26px;flex-wrap:wrap} .cols>div{flex:1 1 330px}
+.foot{color:#555555;font-size:11px;margin-top:18px}
+.note{color:#555555;font-size:11px;margin:5px 0 0}
+</style></head><body><div class="page">
+<h1>USD/JPY hedge ratio for 2026-10-30</h1>
+<p class="lead">SP hedge ratio 49.5%: sell USD 49.5m forward against USD 100m. Carrying that hedge costs 136bp a year against staying unhedged.</p>
+<p class="note">State of the rule at the last close in the data, 2026-10-30. Strike, tenor and volatility are those the backtest used that day.</p>
+<div class="cols"><div><h2>Inputs</h2><table class=""><thead><tr><th>Input</th><th>Value</th></tr></thead><tbody><tr><td>Spot, JPY per USD</td><td>157.57</td></tr><tr><td>Strike</td><td>153.94 (2.3% below spot)</td></tr><tr><td>Remaining tenor, years</td><td>0.921</td></tr><tr><td>Volatility</td><td>8.0%</td></tr><tr><td>USD rate</td><td>4.00%</td></tr><tr><td>JPY rate</td><td>1.56%</td></tr><tr><td>Basis</td><td>30bp</td></tr><tr><td>63-day average hedging cost</td><td>2.68%</td></tr><tr><td>Kappa</td><td>0.01</td></tr></tbody></table></div><div><h2>Greeks of the reference put</h2><table class=""><thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody><tr><td>SP hedge ratio (forward delta)</td><td>49.5%</td></tr><tr><td>Hedge notional, USD</td><td>49,481,074</td></tr><tr><td>Spot delta</td><td>47.6%</td></tr><tr><td>Premium-adjusted delta</td><td>50.6%</td></tr><tr><td>Forward gamma, USD added per 1 yen fall</td><td>3,318,621</td></tr><tr><td>Vega per vol point, JPY</td><td>57,968,247</td></tr><tr><td>Theta per day, JPY</td><td>−1,228,115</td></tr><tr><td>Put premium, JPY</td><td>475,939,348 (3.02% of spot)</td></tr></tbody></table></div></div>
+<h2>Carry</h2><table class=""><thead><tr><th>Carry</th><th>Value</th></tr></thead><tbody><tr><td>Hedging cost, full hedge vs unhedged</td><td>274bp a year</td></tr><tr><td>At the SP hedge ratio</td><td>136bp a year</td></tr><tr><td>At the SP hedge ratio, JPY</td><td>213,642,922 a year</td></tr></tbody></table>
+<h2>Hedge ratio after the move, same strike and tenor</h2><table class="grid"><thead><tr><th>Spot move</th><th>Spot</th><th>Vol x0.7</th><th>Vol x1</th><th>Vol x1.3</th></tr></thead><tbody><tr><td>−10%</td><td>141.82</td><td>98%</td><td>91%</td><td>85%</td></tr><tr><td>−5%</td><td>149.70</td><td>83%</td><td>75%</td><td>69%</td></tr><tr><td>0%</td><td>157.57</td><td>50%</td><td>49%</td><td>49%</td></tr><tr><td>+5%</td><td>165.45</td><td>18%</td><td>26%</td><td>30%</td></tr><tr><td>+10%</td><td>173.33</td><td>4%</td><td>10%</td><td>16%</td></tr></tbody></table>
+<p class="note">Rows are spot moves, columns are volatility multiples. The ratio is the forward delta, clipped to 0 to 100%.</p>
+<p class="foot">Data: HistData (USD/JPY 1-minute), FRED (DTB3, IR3TIB01JPM156N).</p>
+</div></body></html>

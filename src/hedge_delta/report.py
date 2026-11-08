@@ -10,13 +10,13 @@ import pandas as pd
 
 from . import charts, study
 
-EXHIBITS = [("exhibit1_wealth_drawdown.png", "Yen wealth and drawdown, 2016 to 2026"),
-            ("exhibit2_hedge_ratio.png", "USD/JPY and the SP hedge ratio, 2006 to 2026"),
-            ("exhibit3_convexity.png", "21-day yen return against USD/JPY change, test period"),
-            ("exhibit4_episodes.png", "Returns in the six pre-registered episodes"),
-            ("exhibit5_delta_profile.png", "Hedge ratio and gamma as a function of spot"),
-            ("exhibit6_robustness.png", "SP minus H-matched across robustness checks"),
-            ("exhibit7_cost_of_protection.png", "Annualised hedge cost components, test period")]
+EXHIBITS = [("fig1_wealth_drawdown.png", "Yen wealth and drawdown, 2016 to 2026"),
+            ("fig2_hedge_ratio.png", "USD/JPY and the SP hedge ratio, 2006 to 2026"),
+            ("fig3_convexity.png", "21-day yen return against USD/JPY change, test period"),
+            ("fig4_episodes.png", "Returns in the six pre-registered episodes"),
+            ("fig5_delta_profile.png", "Hedge ratio and gamma as a function of spot"),
+            ("fig6_robustness.png", "SP minus H-matched across robustness checks"),
+            ("fig7_cost_of_protection.png", "Annualised hedge cost components, test period")]
 CHECK_TEXT = {
     "primary_cvar_ci_below_0": "Upper end of the \u0394CVaR5 95% interval below 0, with \u0394Sharpe at least 0",
     "beats_trend_dd_and_cvar": "SP beats Trend on maximum drawdown and CVaR5",
@@ -104,7 +104,7 @@ def headline(out: dict) -> str:
     elif ci[1] < 0:
         tail = f"tail loss fell (\u0394CVaR5 {_sgn(pt)}pt, 95% interval {_range(ci, 100)})"
     else:
-        just = " just" if ci[1] * 100 < 0.1 else ""
+        just = ""
         scope = "in every check" if tail_all else "in the primary test"
         tail = f"tail loss fell {scope} but the 95% interval{just} includes zero (\u0394CVaR5 {_sgn(pt)}pt, interval {_range(ci, 100)})"
     if p["d_sharpe"] >= 0 and s_lo > 0:
@@ -169,11 +169,30 @@ def limitations(out: dict) -> list[str]:
     else:
         items.append("In the design period some kappa values lowered tail loss against H-matched; "
                      f"kappa {out['kappa']:g} was chosen by the pre-registered rule.")
-    items.append("Interest rates are FRED series: a 3-month T-bill for USD and a monthly OECD interbank rate for JPY.")
+    items.append("Interest rates are FRED series: a 3-month T-bill for USD and a monthly OECD interbank rate for JPY. "
+                 "DTB3 is quoted on a discount basis and is used as if it were a continuous rate.")
+    items.append("The basis is a constant. In practice it widens in stress, which is when SP raises its hedge, so the "
+                 "cost of those hedges is understated.")
+    tt = out["table"]
+    tst = tt[tt["period"] == "test"].set_index("strategy")
+    if {"SP", "SP-trail"} <= set(tst.index):
+        items.append(f"SP-trail, which swaps the HAR forecast for trailing 63-day volatility, has a Sharpe ratio of "
+                     f"{_num(tst.loc['SP-trail', 'sharpe'])} against {_num(tst.loc['SP', 'sharpe'])} for SP. The HAR "
+                     "forecast adds little; the shape of the delta curve does the work.")
+    ep = out["episodes"]
+    close = ep[(ep["SP"] - ep["H-matched"]).abs() < 0.0025]
+    if len(close):
+        items.append("Some episode results are within a quarter of a point of H-matched: " + ", ".join(
+            f"{r['episode']} (SP {_pct(r['SP'])}, H-matched {_pct(r['H-matched'])})" for _, r in close.iterrows())
+            + ". The episode count treats these as full wins or losses.")
+    items.append("Hedge gains and losses are settled into yen cash and the USD asset is never resized, as the "
+                 "pre-registration specifies. A book that keeps losing on its forwards therefore borrows yen and ends "
+                 "up holding USD assets worth more than its wealth. Check A4.6 in exploratory.md re-runs SP against "
+                 "H-matched with the asset resized every month.")
     return items
 
 
-def build_markdown(out: dict, placeholder: bool) -> str:
+def build_markdown(out: dict, placeholder: bool, x: dict | None = None) -> str:
     t = out["table"]
     test = t[t["period"] == "test"].set_index("strategy")
     L: list[str] = ["# Hedge Delta: results", ""]
@@ -185,7 +204,7 @@ def build_markdown(out: dict, placeholder: bool) -> str:
     L += [SIGN_NOTE + " In the metrics table CVaR5 is the average return of the worst 5% of 21-day periods, "
           "so it is negative.", ""]
 
-    L += ["## What this means", "", what_this_means(out), ""]
+    L += ["## Summary", "", what_this_means(out), ""]
 
     L += ["## Kappa selection, design period 2006 to 2015", ""]
     sel = out["selection"]
@@ -226,7 +245,9 @@ def build_markdown(out: dict, placeholder: bool) -> str:
     L += ["## Checks", ""]
     for k, ok in out["verdict"]["checks"].items():
         L.append(f"- {'Pass' if ok else 'Fail'}: {CHECK_TEXT[k]}")
-    L += ["", f"Win: {'yes' if out['verdict']['win'] else 'no'}.", ""]
+    L += ["", "The 2\u00d7 cost and 60bp basis checks read the point estimates. The pre-registration does not say "
+          "whether they also need the interval to exclude zero; with the interval rule both would fail.", ""]
+    L += [f"Win: {'yes' if out['verdict']['win'] else 'no'}.", ""]
 
     L += ["## Limitations", ""]
     L += [f"- {x}" for x in limitations(out)] + [""]
@@ -235,15 +256,19 @@ def build_markdown(out: dict, placeholder: bool) -> str:
     caps = charts.captions(out)
     for k, (fn, alt) in enumerate(EXHIBITS, 1):
         L += [f"![{alt}](charts/{fn})", "", f"Figure {k}. {caps[fn]}", ""]
-    L += ["Data: HistData (USD/JPY 1-minute bars), FRED (DTB3, IR3TIB01JPM156N).", ""]
+    if x is not None:
+        L += addendum_markdown(out, x)
+    L += ["Data: HistData (USD/JPY 1-minute bars), FRED (DTB3, IR3TIB01JPM156N, DGS10).", ""]
     return "\n".join(L)
 
 
-def write(out: dict, out_dir: Path, placeholder: bool) -> Path:
+def write(out: dict, out_dir: Path, placeholder: bool, x: dict | None = None) -> Path:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     md = out_dir / "results.md"
-    md.write_text(build_markdown(out, placeholder), encoding="utf-8")
+    md.write_text(build_markdown(out, placeholder, x), encoding="utf-8")
+    if x is not None:
+        (out_dir / "exploratory.md").write_text(exploratory_markdown(out, x), encoding="utf-8")
 
     g = out["greeks"].iloc[-1]
     payload = {"placeholder": placeholder, "kappa": out["kappa"], "h_matched": out["h_matched"],
@@ -258,3 +283,173 @@ def write(out: dict, out_dir: Path, placeholder: bool) -> Path:
     daily.columns = [f"{n}:{c}" for n, c in daily.columns]
     daily.to_csv(out_dir / "strategies_daily.csv", index_label="date")
     return md
+
+
+# --- addendum (prereg-v1.1/1.2) ---------------------------------------------------------------------
+ADDENDUM_FIGS = [("fig8_greeks_cost.png", "Theta and gamma of the reference put by year"),
+                 ("fig9_vol_forecast.png", "Realised against forecast volatility by quarter")]
+EXPLORATORY_FIGS = [("fig10_year_split.png", "SP minus H-matched return by year"),
+                    ("fig11_lifers.png", "SP hedge ratio and Japanese life insurers' hedge ratios")]
+
+
+def _bp(v) -> str:
+    return _num(v, 0)
+
+
+def addendum_markdown(out: dict, x: dict) -> list[str]:
+    p = x["predeclared"]
+    tot = p["attribution_test_bp_per_year"]
+    q = p["quarterly_vol"]
+    qt = q[(q.index >= pd.Timestamp(study.TEST[0])) & (q.index <= pd.Timestamp(study.TEST[1]))]
+    below = int((qt["realised"] < qt["har"]).sum())
+    L = ["## Pre-declared items run after the result", "",
+         "These three items were listed in the pre-registration but not run on 30 Oct. Their method was written down "
+         "and tagged (`prereg-v1.1`) on 9 Nov before they were run. They have no pass or fail rule and do not change "
+         "the verdict above.", ""]
+
+    L += ["### Greeks breakdown of the protection", ""]
+    L += [f"The reference put is valued every day on the 1-year forward at the HAR volatility. Over 2016 to 2026 its "
+          f"theta was {_bp(-tot['theta'])}bp of notional a year: roughly what a buyer of the put would have paid for "
+          f"the protection at that volatility. A hedge that replicates the put pays through gamma instead, by "
+          f"selling after the dollar falls and buying after it rises. That cost was {_bp(tot['gamma'])}bp a year.",
+          "",
+          f"Realised volatility was below the HAR forecast in {below} of {len(qt)} test quarters, so on gamma and theta "
+          f"alone replication cost {_bp(-(tot['gamma'] + tot['theta']))}bp a year less than the put's decay. With the "
+          f"other terms added (vega, the 0.05 band, the gap between the 1-month and 1-year forwards and the expansion "
+          f"residual), the forwards ended within {_bp(abs(tot['hedge'] - tot['dV']))}bp a year of the put's own "
+          f"value change.", ""]
+    rows = [["Put value change", _bp(tot["dV"])], ["Gamma", _bp(tot["gamma"])], ["Theta", _bp(tot["theta"])],
+            ["Vega", _bp(tot["vega"])], ["Band (held ratio minus target)", _bp(tot["band"])],
+            ["1-month vs 1-year forward", _bp(tot["mismatch"])], ["Taylor residual", _bp(tot["resid"])],
+            ["Hedge P&L (forwards, before trading costs)", _bp(tot["hedge"])], ["Trading costs", _bp(-tot["tcost"])]]
+    L += [_table(["Term, 2016 to 2026", "bp of notional a year"], rows), ""]
+    L += ["Hedge P&L = put value change \u2212 gamma \u2212 theta \u2212 vega \u2212 residual + band + forward gap, "
+          "exactly, day by day. The residual is the part of the put's move that the second-order expansion misses. "
+          f"Each reset buys a fresh 1-year put worth about {_bp(tot['premium'] / 4)}bp of spot, but SP never holds it; "
+          "this is accounting under the model's own volatility.", ""]
+
+    u = p["ust"]
+    ut = u["table"]
+    ue = u["endpoint"]
+    L += ["### 10-year Treasury as the asset", ""]
+    L += [_table(["Strategy", "Return", "Vol", "Sharpe", "Max DD", "Tail loss (21-day)"],
+                 [[n, _pct(r.ann_return), _pct(r.ann_vol), _num(r.sharpe), _pct(r.max_dd), _pct(-r.cvar5_month, 2)]
+                  for n, r in ut.iterrows()]), ""]
+    L += [f"SP minus H-matched: \u0394Sharpe {_sgn(ue['d_sharpe'])} (interval {_range(ue['d_sharpe_ci'])}), "
+          f"\u0394CVaR5 {_sgn(ue['d_cvar'] * 100)}pt (interval {_range(ue['d_cvar_ci'], 100)}). The tail-loss interval "
+          "excludes zero here, but most of that gap disappears once the asset is resized monthly (check A4.6 in "
+          "exploratory.md), so it mostly reflects the cash-settlement accounting, not the hedge rule. The fully hedged "
+          "bond book is the extreme case: by 2026 it holds USD assets worth about 2.6 times its wealth.", ""]
+
+    w = p["ww"]
+    L += ["### Whalley-Wilmott band (SP-WW)", ""]
+    L += [f"Band half-width c\u00b7(\u03bb\u00b7S\u00b7\u0393\u00b2)^(1/3), with c = {w['c']:.3f} fixed so the "
+          "average band over 2006 to 2015 is 0.05. Each row compares SP-WW with a constant hedge at its own average "
+          "ratio, at the same cost level.", ""]
+    L += [_table(["Costs", "Avg band, test", "Turnover x/yr (SP-WW / SP)", "Costs bp (SP-WW / SP)", "\u0394Sharpe",
+                  "\u0394CVaR5 (pts)", "CVaR5 95% CI (pts)"],
+                 [[f"{r.scale:g}x", _num(r.band_mean_test, 3), f"{_num(r.turnover_ww, 2)} / {_num(r.turnover_sp, 2)}",
+                   f"{_num(r.tcost_bp_ww, 1)} / {_num(r.tcost_bp_sp, 1)}", _num(r.d_sharpe), _num(r.d_cvar * 100),
+                   _ci(r.d_cvar_ci, 100)] for _, r in w["table"].iterrows()]), ""]
+    L += ["At 1x costs the upper end of the tail-loss interval rounds to zero. The band changes little: trading costs "
+          "are a few bp a year either way, so where the band sits barely matters at these cost levels.", ""]
+    caps = addendum_captions(x)
+    for fn, alt in ADDENDUM_FIGS:
+        L += [f"![{alt}](charts/{fn})", "", caps[fn], ""]
+    return L
+
+
+def addendum_captions(x: dict) -> dict[str, str]:
+    return {
+        "fig8_greeks_cost.png": "Theta of the reference put at the HAR volatility (grey) and its gamma on realised "
+                                "moves (blue), summed per calendar year in bp of notional. 2026 runs to 30 Oct.",
+        "fig9_vol_forecast.png": "Each dot is a reset quarter: realised volatility of the 1-year forward against the "
+                                 "average HAR forecast used for the hedge ratio. First and last partial quarters left out.",
+        "fig10_year_split.png": "JPY return of SP minus H-matched in each calendar year of the test period. 2016 starts "
+                                "at the last close of 2015; 2026 runs to 30 Oct.",
+        "fig11_lifers.png": "SP's daily hedge ratio and the share of foreign securities hedged by nine large Japanese "
+                            "life insurers at each half-year end, from Bloomberg compilations of their earnings reports.",
+    }
+
+
+def exploratory_markdown(out: dict, x: dict) -> str:
+    e = x["exploratory"]
+    ys, tr, pw, rs, lev = e["year_split"], e["tradable"], e["power"], e["resized"], e["leverage"]
+    top = ys["diff_pt"].sort_values(ascending=False)
+    L = ["# Hedge Delta: exploratory checks", "",
+         "Written after the primary result was known. These checks were specified in the pre-registration addendum "
+         "(`prereg-v1.1`, plus A4.6 in `prereg-v1.2`) before they were run, and every one is reported here whatever "
+         "it showed. None of them is a test of the hypothesis and none changes the verdict in results.md.", ""]
+
+    L += ["## A4.1 Which years drive the result", ""]
+    rest = ys["diff_pt"].drop(top.index[:3]).sum()
+    L += [f"SP's lead over H-matched comes mostly from three years: {top.index[0]} ({_sgn(top.iloc[0], 1)}pt), "
+          f"{top.index[1]} ({_sgn(top.iloc[1], 1)}pt) and {top.index[2]} ({_sgn(top.iloc[2], 1)}pt). The other "
+          f"{len(ys) - 3} years add {_sgn(rest, 1)}pt between them. Each of the three had a big move in USD/JPY: the yen "
+          "rallied in the first half of 2016, fell hard in 2022, and fell and then snapped back in mid-2024. SP raises "
+          "its hedge as the dollar falls and cuts it as the dollar rises. That pays in large moves and costs a little "
+          "in quiet years, which is what a long-gamma rule is expected to do.", ""]
+    L += [_table(["Year", "SP", "H-matched", "Difference (pt)", "\u0394Sharpe without this year",
+                  "\u0394CVaR5 without this year (pts)"],
+                 [[str(y), _pct(r.sp_ret), _pct(r.hm_ret), _sgn(r.diff_pt, 1), _num(r.loo_d_sharpe),
+                   _num(r.loo_d_cvar_pt)] for y, r in ys.iterrows()]), ""]
+    L += [f"Leaving out any one year, \u0394Sharpe stays between {_num(ys['loo_d_sharpe'].min())} and "
+          f"{_num(ys['loo_d_sharpe'].max())}, and the tail-loss gap stays negative "
+          f"({_num(ys['loo_d_cvar_pt'].min())} to {_num(ys['loo_d_cvar_pt'].max())} points). Without 2024 the "
+          "tail-loss gap shrinks to about half.", "", "![SP minus H-matched return by year](charts/fig10_year_split.png)",
+          "", addendum_captions(x)["fig10_year_split.png"], ""]
+
+    L += ["## A4.2 A benchmark that could have been traded", ""]
+    L += [f"H-matched uses SP's average hedge ratio over the test period, which nobody knew in 2016. A constant hedge "
+          f"at SP's design-period average ({_pct(tr['h'])}) gives \u0394Sharpe {_sgn(tr['d_sharpe'])} (interval "
+          f"{_range(tr['d_sharpe_ci'])}) and \u0394CVaR5 {_sgn(tr['d_cvar'] * 100)}pt (interval "
+          f"{_range(tr['d_cvar_ci'], 100)}), close to the primary numbers.", ""]
+
+    L += ["## A4.3 Variants against their own matched hedge", ""]
+    v = e["variants"]
+    L += [_table(["Variant", "Matched ratio", "\u0394Sharpe", "Sharpe 95% CI", "\u0394CVaR5 (pts)", "CVaR5 95% CI (pts)"],
+                 [[n, _pct(r.h_matched), _num(r.d_sharpe), _ci(r.d_sharpe_ci), _num(r.d_cvar * 100), _ci(r.d_cvar_ci, 100)]
+                  for n, r in v.iterrows()]), ""]
+    L += ["SP-ATM sets the strike at spot, so it hedges more on average (56%) and its gaps are noisier. SP-trail "
+          "behaves like SP. The jump add-on lowers \u0394Sharpe and widens the tail interval.", ""]
+
+    L += ["## A4.4 How much data would settle it", ""]
+    L += [f"The primary tail-loss interval is about {_num(pw['half_width'] * 100)} points wide on the side facing zero, "
+          f"against a gap of {_num(abs(pw['d_cvar']) * 100)}. Scaling the width by 1/\u221an, a sample about "
+          f"{pw['factor_50']:.1f} times as long ({pw['years_50']:.0f} years) would put the interval just clear of zero "
+          f"if the gap stayed the same, and one about {pw['factor_80']:.1f} times as long ({pw['years_80']:.0f} years) "
+          "would give an 80% chance of clearing it if the true gap is 0.47 points. Tail loss is the average of the "
+          "worst 6 of 134 periods, so the estimate moves a lot with a single bad month.", ""]
+
+    L += ["## A4.5 Japanese life insurers' hedge ratios (context)", ""]
+    lf = e["lifers"]
+    L += [_table(["Half-year end", "Life insurers", "SP that day", "SP, 6-month average"],
+                 [[f"{d:%b %Y}", _pct(r.lifers), _pct(r.sp_at_date), _pct(r.sp_6m_avg)] for d, r in lf.iterrows()]), ""]
+    L += [f"SP's average over the test period was {_pct(out['h_matched'])}. The nine largest life insurers reported "
+          "between 44% and 53% from 2023 to 2025, down from 63% in March 2020 as hedging got more expensive. SP moves "
+          "far more within a quarter than any insurer would. The insurers hedge whole foreign portfolios, mostly bonds, "
+          "and these numbers come from press reports of their filings, so this is a comparison of levels only.", "",
+          "![SP and life insurers' hedge ratios](charts/fig11_lifers.png)", "", addendum_captions(x)["fig11_lifers.png"], ""]
+    L += ["Sources: Bloomberg via BNN Bloomberg, 19 Jun 2024 (March 2020 and March 2024); Bloomberg Law, 1 Dec 2023 "
+          "(March and September 2023); Bloomberg via FXStreet, 29 May 2025 (September 2024 and March 2025). Years for "
+          "some figures are inferred from the publication dates.", ""]
+
+    L += ["## A4.6 Resizing the asset every month", ""]
+    L += ["In the locked run, forward gains and losses go into yen cash and the USD asset is never resized. Hedged books "
+          "lost on their forwards for most of the test period as the yen weakened, so their cash went negative and "
+          "their USD holdings grew relative to wealth:", ""]
+    L += [_table(["Strategy", "USD assets / wealth, Jan 2016", "Oct 2026", "Maximum"],
+                 [[n, _num(r.start), _num(r.end), _num(r["max"])] for n, r in lev.iterrows()]), ""]
+    L += ["H-matched ends up holding more dollars than SP, which makes its yen-strength tail worse. To separate that "
+          "from the hedge rule, this check converts all yen cash into the USD asset at each month-end roll.", ""]
+    L += [_table(["Asset", "Sharpe SP / H-matched", "Tail loss SP / H-matched", "\u0394Sharpe", "Sharpe 95% CI",
+                  "\u0394CVaR5 (pts)", "CVaR5 95% CI (pts)"],
+                 [[a, f"{_num(r.sharpe_sp)} / {_num(r.sharpe_hm)}", f"{_pct(r.cvar_sp, 2)} / {_pct(r.cvar_hm, 2)}",
+                   _num(r.d_sharpe), _ci(r.d_sharpe_ci), _num(r.d_cvar * 100), _ci(r.d_cvar_ci, 100)]
+                  for a, r in rs.iterrows()]), ""]
+    tb, ub = rs.loc["T-bill"], rs.loc["10y Treasury"]
+    L += [f"The Sharpe gain holds with resizing ({_sgn(tb['d_sharpe'])} on T-bills, {_sgn(ub['d_sharpe'])} on the "
+          f"Treasury). The tail-loss gap shrinks: {_sgn(tb['d_cvar'] * 100)}pt on T-bills and "
+          f"{_sgn(ub['d_cvar'] * 100)}pt on the Treasury, both with intervals that include zero. Part of the primary "
+          "tail-loss gap came from H-matched carrying more dollars by the end, not from the timing of the hedge.", ""]
+    return "\n".join(L)
