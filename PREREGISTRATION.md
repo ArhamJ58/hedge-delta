@@ -100,3 +100,39 @@ Note: before tagging, the pipeline was smoke-tested end to end with placeholder 
 | 2026-11-08 | Code fixes found by the test suite: premium-adjusted delta formula (unused by the strategy), episode start base, and a bar closing exactly at 17:00 NY now counts in the session it ends | Bugs, not rule changes. Fixed before any real rates were loaded |
 | 2026-11-08 | ΔCVaR5 computed as the difference in tail loss (positive CVaR), so 'below 0' means SP loses less, as the endpoint intends. The code had the sign reversed | Bug, found in review before any real rates were loaded |
 | 2026-11-08 | Pre-run code review fixes: forward maturity now rolls even when the book is flat (affected Trend and Cheap-hedge carry); week alignment uses wall-clock 17:00 on DST-change Sundays; sessions spanning two yearly files built in one pass (133 closes corrected); the 63-day cost average uses rate history before 2006; CVaR in the table and the endpoint both use non-overlapping 21-day periods; bootstrap uses 10,000 draws for every comparison | Bugs and consistency fixes. Done before the first real run |
+| 2026-11-09 | Rows 1 and 2 say "before any real rates were loaded". The FRED files were downloaded a few minutes before those fixes were committed, so the accurate claim is "before the first real run". No backtest had been run on real rates at that point | Wording correction |
+| 2026-11-09 | Added the addendum below. It fixes the method for three pre-declared items that were not run on 30 Oct (Greeks breakdown, 10y UST asset, SP-WW) and for five exploratory checks. All of it was written after the primary result was known | Close gaps against this document |
+
+## Addendum (2026-11-09, tag `prereg-v1.1`)
+
+Everything in this section was written after the primary result was known. None of it changes the primary verdict. None of it has a pass or fail rule. Kappa stays at 0.01 and nothing is re-selected. The locked run (`outputs/run.pkl`) is read and never rewritten, and a test checks that SP and H-matched rebuilt from code match it exactly.
+
+### A1. Greeks breakdown of what the protection cost (pre-declared in "Null")
+
+Reference put per USD 1 of notional, valued on the 1-year forward F = S·exp((r_JPY − r_USD − c)·τ) with the undiscounted Black formula, the strike and expiry in force that day, and that day's σ. Its forward delta is −N(−d1), the same number SP uses as h*. Gamma Γ = φ(d1)/(Fσ√τ), theta Θ = −½σ²F²Γ per year, vega ν = Fφ(d1)√τ.
+
+For each day t, with Greeks from t−1 and the put that was alive at t−1 (on a reset day it is valued at t with the old strike before the new put starts):
+
+- put change dV = V_t − V_{t−1}
+- gamma term ½Γ·dF², theta term Θ·dt (dt in calendar days / 365), vega term ν·(σ_t − σ_{t−1})
+- hedge P&L per USD of asset = hedge_pnl_t / asset_usd_{t−1}, with held ratio h_{t−1} = hedge_usd_{t−1} / asset_usd_{t−1}
+- band term (h_{t−1} − h*_{t−1})·(−dF), forward mismatch term h_{t−1}·(dF − dF_1M), where −dF_1M is the hedge's own forward move
+- residual = whatever is left of hedge P&L − dV after the terms above
+
+Reported per calendar year in bp of notional (yen amounts divided by that day's spot): put premium at each reset, gamma, theta, vega, band, mismatch, trading costs, residual. Also per quarter: realised volatility of the 1-year forward against the average HAR σ. This is accounting under the model's own volatility. SP never buys the option.
+
+### A2. 10y Treasury asset (pre-declared under "Asset (robustness)")
+
+Asset return r_t = y_{t−1}·dt − D_{t−1}·Δy_t + ½·C_{t−1}·Δy_t², y = DGS10/100, dt = calendar days / 365. D and C are the modified duration and convexity of a 10-year par bond with semi-annual coupons at yield y_{t−1}, recomputed each day (no roll-down). Missing yields are carried forward. The engine takes this through one optional input that defaults to the T-bill path. The hedge rule and its inputs are unchanged, so SP's hedge-ratio path is identical to the primary run. Reported: SP, H-matched (SP's test-period average ratio), H0, H100 on the test period, and the SP vs H-matched bootstrap.
+
+### A3. SP-WW (pre-declared stretch goal)
+
+Half-width of the no-trade band B_t = c·(λ_t·S_t·Γ_t²)^(1/3), where Γ_t is the change in h* per 1 yen of spot, λ_t = 0.5 pip × cost scale / S_t, and c is fixed in closed form so that the average of B over 2006–2015 equals 0.05 at 1× costs, using SP's own path in the locked run. B is clipped to [0.01, 0.15]. Trade to h* when |h* − h_held| > B_t (same as SP). Same c at 2× and 4× costs, so the band widens by 2^(1/3) and 4^(1/3). Reported: SP-WW against its own matched constant at 1×, 2× and 4× costs, with turnover.
+
+### A4. Exploratory checks (reported whatever they show)
+
+1. SP minus H-matched return in each calendar year of the test period, and ΔSharpe and ΔCVaR5 leaving out one year at a time (point estimates).
+2. A tradable benchmark: a constant hedge at SP's design-period average ratio, with the same bootstrap.
+3. SP-ATM, SP-trail and SP-jump each against a constant hedge at their own test-period average ratio, with the same bootstrap.
+4. A power note: roughly how much longer the sample would need to be for the ΔCVaR5 interval to exclude zero if the true gap equalled the observed one (interval width scaled by 1/√n).
+5. Context only: SP's hedge ratio plotted next to the hedge ratios that nine large Japanese life insurers reported (Bloomberg compilations of earnings reports, March 2020 to March 2025). The insurers hedge whole foreign portfolios, not T-bills, so this is a comparison of levels, not a test.
