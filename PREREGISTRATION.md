@@ -98,3 +98,4 @@ Note: before tagging, the pipeline was smoke-tested end to end with placeholder 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-11-08 | Code fixes found by the test suite: premium-adjusted delta formula (unused by the strategy), episode start base, and a bar closing exactly at 17:00 NY now counts in the session it ends | Bugs, not rule changes. Fixed before any real rates were loaded |
+| 2026-11-08 | ΔCVaR5 computed as the difference in tail loss (positive CVaR), so 'below 0' means SP loses less, as the endpoint intends. The code had the sign reversed | Bug, found in review before any real rates were loaded |

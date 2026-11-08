@@ -81,7 +81,8 @@ def _cvar_blocks(r: np.ndarray) -> float:
 
 def paired_bootstrap(a: pd.Series, b: pd.Series, rf: pd.Series, n_boot: int = 10_000,
                      mean_block: int = 21, seed: int = 7) -> dict:
-    """Stationary block bootstrap of (Sharpe_a - Sharpe_b) and (CVaR_a - CVaR_b) on paired daily returns."""
+    """Stationary block bootstrap of (Sharpe_a - Sharpe_b) and of the difference in CVaR5 tail LOSS
+    (loss_a - loss_b, negative = a loses less in its worst months) on paired daily returns."""
     df = pd.concat({"a": a, "b": b, "rf": rf}, axis=1, sort=True).dropna()
     ra, rb, rr = df["a"].to_numpy(), df["b"].to_numpy(), df["rf"].to_numpy()
     rng = np.random.default_rng(seed)
@@ -91,7 +92,9 @@ def paired_bootstrap(a: pd.Series, b: pd.Series, rf: pd.Series, n_boot: int = 10
         ds[k] = _sharpe(ra[ix], rr[ix]) - _sharpe(rb[ix], rr[ix])
         dc[k] = _cvar_blocks(ra[ix]) - _cvar_blocks(rb[ix])
     obs_s = _sharpe(ra, rr) - _sharpe(rb, rr)
-    obs_c = _cvar_blocks(ra) - _cvar_blocks(rb)
+    # CVaR as a loss (positive number): d_cvar < 0 means a smaller tail loss for a, as pre-registered.
+    obs_c = -(_cvar_blocks(ra) - _cvar_blocks(rb))
+    dc = -dc
     return {"d_sharpe": obs_s, "d_sharpe_ci": (float(np.percentile(ds, 2.5)), float(np.percentile(ds, 97.5))),
             "d_cvar": obs_c, "d_cvar_ci": (float(np.percentile(dc, 2.5)), float(np.percentile(dc, 97.5))),
             "n_days": len(ra)}
