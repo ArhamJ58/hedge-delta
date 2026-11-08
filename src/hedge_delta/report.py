@@ -8,15 +8,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import study
+from . import charts, study
 
-EXHIBITS = [("exhibit1_wealth_drawdown.png", "Exhibit 1: yen wealth and drawdown, 2016 to 2026"),
-            ("exhibit2_hedge_ratio.png", "Exhibit 2: USD/JPY and the SP hedge ratio, 2006 to 2026"),
-            ("exhibit3_convexity.png", "Exhibit 3: 21-day yen return against USD/JPY change, test period"),
-            ("exhibit4_episodes.png", "Exhibit 4: returns in the six pre-registered episodes"),
-            ("exhibit5_delta_profile.png", "Exhibit 5: hedge ratio and gamma as a function of spot"),
-            ("exhibit6_robustness.png", "Exhibit 6: SP minus H-matched across robustness checks"),
-            ("exhibit7_cost_of_protection.png", "Exhibit 7: annualised hedge cost components, test period")]
+EXHIBITS = [("exhibit1_wealth_drawdown.png", "Yen wealth and drawdown, 2016 to 2026"),
+            ("exhibit2_hedge_ratio.png", "USD/JPY and the SP hedge ratio, 2006 to 2026"),
+            ("exhibit3_convexity.png", "21-day yen return against USD/JPY change, test period"),
+            ("exhibit4_episodes.png", "Returns in the six pre-registered episodes"),
+            ("exhibit5_delta_profile.png", "Hedge ratio and gamma as a function of spot"),
+            ("exhibit6_robustness.png", "SP minus H-matched across robustness checks"),
+            ("exhibit7_cost_of_protection.png", "Annualised hedge cost components, test period")]
 CHECK_TEXT = {
     "primary_cvar_ci_below_0": "Upper end of the \u0394CVaR5 95% interval below 0, with \u0394Sharpe at least 0",
     "beats_trend_dd_and_cvar": "SP beats Trend on maximum drawdown and CVaR5",
@@ -231,10 +231,11 @@ def build_markdown(out: dict, placeholder: bool) -> str:
     L += ["## Limitations", ""]
     L += [f"- {x}" for x in limitations(out)] + [""]
 
-    L += ["## Exhibits", ""]
-    for fn, alt in EXHIBITS:
-        L += [f"![{alt}](charts/{fn})", ""]
-    L += ["Source: HistData, FRED, Hedge Delta calculations. Hedge Delta | Arham Jain", ""]
+    L += ["## Figures", ""]
+    caps = charts.captions(out)
+    for k, (fn, alt) in enumerate(EXHIBITS, 1):
+        L += [f"![{alt}](charts/{fn})", "", f"Figure {k}. {caps[fn]}", ""]
+    L += ["Data: HistData (USD/JPY 1-minute bars), FRED (DTB3, IR3TIB01JPM156N).", ""]
     return "\n".join(L)
 
 

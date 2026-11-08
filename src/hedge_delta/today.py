@@ -11,7 +11,7 @@ from scipy.stats import norm
 
 from . import gk
 from .strategies import COST_LOOKBACK, STRIKE_CAP
-from .style import INK, SHADE, SIGNATURE, SOURCE, SYNTH_PREFIX, TEXT_2
+from .style import INK, SHADE, SOURCE, SYNTH_PREFIX, TEXT_2
 
 NOTIONAL = 100e6
 SPOT_SHOCKS = (-0.10, -0.05, 0.0, 0.05, 0.10)
@@ -137,7 +137,7 @@ def render_html(snap: dict, path: Path) -> Path:
     scen = _tbl(["Spot move", "Spot"] + [f"Vol x{m:g}" for m in vm],
                 [[("0%" if m["spot_move"] == 0 else f"{m['spot_move'] * 100:+.0f}%".replace("-", "\u2212")), _f(m["spot"], 2)]
                  + [f"{_f(x * 100, 0)}%" for x in m["h"]] for m in snap["scenarios"]], "grid")
-    tag = '<span class="tag">SYNTHETIC DATA</span>' if ph else ""
+    tag = '<span class="tag">placeholder data</span>' if ph else ""
     src = (SYNTH_PREFIX if ph else "") + SOURCE
     fb_note = ""
     if fb:
@@ -145,35 +145,31 @@ def render_html(snap: dict, path: Path) -> Path:
                    "default value.</p>")
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hedge Delta | USD/JPY | {html.escape(snap['date'])}</title>
+<title>USD/JPY hedge ratio, {html.escape(snap['date'])}</title>
 <style>
 body{{background:#fff;color:{INK};font-family:Arial,"Liberation Sans",Helvetica,sans-serif;font-size:13px;line-height:1.35;margin:0}}
 .page{{max-width:780px;margin:0 auto;padding:22px 20px 18px}}
-h1{{font-size:18px;margin:0 0 3px;font-weight:bold}}
-.units{{color:{TEXT_2};margin:0 0 8px}}
-.rule{{border:0;border-top:1px solid {INK};margin:0 0 12px}}
-.tag{{float:right;font-size:11px;color:{TEXT_2};border:1px solid {TEXT_2};padding:2px 6px}}
+h1{{font-size:18px;margin:0 0 10px;font-weight:bold}}
+.tag{{float:right;font-size:11px;color:#B03A2E}}
 .lead{{margin:0 0 4px;font-size:14px}}
-h2{{font-size:13px;margin:16px 0 5px;color:{INK};border-bottom:1px solid {INK};padding-bottom:2px}}
+h2{{font-size:13px;margin:18px 0 4px;color:{INK}}}
 table{{border-collapse:collapse;width:100%;font-size:12px}}
 th,td{{padding:3px 6px;border-bottom:1px solid #D9DCE0;text-align:right}}
 th:first-child,td:first-child{{text-align:left}}
 th{{color:{TEXT_2};font-weight:bold}}
 .grid tbody tr:nth-child(3) td{{background:{SHADE}}}
 .cols{{display:flex;gap:26px;flex-wrap:wrap}} .cols>div{{flex:1 1 330px}}
-.foot{{color:{TEXT_2};font-size:11px;margin-top:18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}
+.foot{{color:{TEXT_2};font-size:11px;margin-top:18px}}
 .note{{color:{TEXT_2};font-size:11px;margin:5px 0 0}}
 </style></head><body><div class="page">
-{tag}<h1>Hedge Delta | USD/JPY | {html.escape(snap['date'])}</h1>
-<p class="units">SP hedge ratio and reference put Greeks, per USD 100m of USD assets, JPY investor</p>
-<hr class="rule">
+{tag}<h1>USD/JPY hedge ratio for {html.escape(snap['date'])}</h1>
 <p class="lead">SP hedge ratio {_f(g['forward_delta'] * 100, 1)}%: sell USD {_f(snap['hedge_usd'] / 1e6, 1)}m forward against USD {_f(snap['notional_usd'] / 1e6, 0)}m. Carrying that hedge costs {_f(c['hedge_cost_bp_per_yr'], 0)}bp a year against staying unhedged.</p>
 <p class="note">{mode}</p>{fb_note}
-<div class="cols"><div><h2>Inputs</h2>{inputs}</div><div><h2>Greeks (reference, SP holds no option)</h2>{greeks}</div></div>
+<div class="cols"><div><h2>Inputs</h2>{inputs}</div><div><h2>Greeks of the reference put</h2>{greeks}</div></div>
 <h2>Carry</h2>{carry}
 <h2>Hedge ratio after the move, same strike and tenor</h2>{scen}
 <p class="note">Rows are spot moves, columns are volatility multiples. The ratio is the forward delta, clipped to 0 to 100%.</p>
-<div class="foot"><span>{html.escape(src)}</span><span>{html.escape(SIGNATURE)}</span></div>
+<p class="foot">{html.escape(src)}</p>
 </div></body></html>"""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
