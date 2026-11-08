@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pickle
 import sys
 from pathlib import Path
 
@@ -36,57 +37,184 @@ def _rates(daily: pd.DataFrame, placeholder: bool):
     return rates.usd_rate(FRED), rates.jpy_rate(FRED)
 
 
+def _is_root(path: Path) -> bool:
+    return path.resolve() == OUT.resolve()
+
+
 def cmd_run(args) -> int:
+    placeholder = args.placeholder_rates
+    out_dir = Path(args.out) if args.out else (OUT / "placeholder" if placeholder else OUT)
+    if placeholder and _is_root(out_dir):
+        print(f"Refusing to write placeholder results into {OUT}/. Use a different --out "
+              f"(default is {OUT / 'placeholder'}).", file=sys.stderr)
+        return 2
+    pkl = out_dir / "run.pkl"
+    if pkl.exists() and not args.force:
+        print(f"{pkl} already exists. The pre-registered run is done once; use `render` to redraw, "
+              "or --out for a different directory.", file=sys.stderr)
+        return 2
     from . import charts, report, study
     daily = pd.read_parquet(FX)
-    r_usd, r_jpy = _rates(daily, args.placeholder_rates)
+    r_usd, r_jpy = _rates(daily, placeholder)
     out = study.run_all(daily, r_usd, r_jpy, n_boot=args.n_boot)
-    OUT.mkdir(parents=True, exist_ok=True)
-    charts.make_all(out, OUT, args.placeholder_rates)
-    md = report.write(out, OUT, args.placeholder_rates)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(pkl, "wb") as fh:
+        pickle.dump(out, fh)
+    charts.make_all(out, out_dir, placeholder)
+    md = report.write(out, out_dir, placeholder)
     print(f"Wrote {md}")
     print(report.headline(out))
     return 0
 
 
+def cmd_render(args) -> int:
+    run = Path(args.run) if args.run else OUT / "run.pkl"
+    if not run.exists():
+        print(f"{run} not found. Nothing to render.", file=sys.stderr)
+        return 2
+    placeholder = args.placeholder or "placeholder" in run.resolve().parts
+    out_dir = Path(args.out) if args.out else run.parent
+    if placeholder and _is_root(out_dir):
+        print(f"Refusing to write placeholder results into {OUT}/.", file=sys.stderr)
+        return 2
+    from . import charts, report
+    with open(run, "rb") as fh:
+        out = pickle.load(fh)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = charts.make_all(out, out_dir, placeholder)
+    md = report.write(out, out_dir, placeholder)
+    print(f"Wrote {md} and {len(paths)} charts in {out_dir / 'charts'}")
+    print(report.headline(out))
+    return 0
+
+
+def _load_run():
+    path = OUT / "run.pkl"
+    if not path.exists():
+        return None
+    with open(path, "rb") as fh:
+        return pickle.load(fh)
+
+
+def _results_kappa():
+    """Kappa from results.json, only if that file is not from a placeholder run."""
+    try:
+        res = json.loads((OUT / "results.json").read_text())
+    except Exception:
+        return None
+    if res.get("placeholder", True):
+        return None
+    return float(res["kappa"])
+
+
+def _cost63(run, daily, usd, jpy, basis, overridden: bool):
+    """63-day average hedging cost as the backtest computes it (Market.cost_average), or None."""
+    try:
+        if run is not None and not overridden:
+            v = run["market"].cost_average(63).clip(lower=0).iloc[-1]
+        elif daily is not None and usd is not None and jpy is not None:
+            from .engine import Market
+            v = Market(daily["close"], usd, jpy, basis=basis).cost_average(63).clip(lower=0).iloc[-1]
+        else:
+            return None
+        return float(v) if np.isfinite(v) else None
+    except Exception:
+        return None
+
+
 def cmd_today(args) -> int:
     from . import study, today
-    placeholder = False
+    run = _load_run()
+    fb: list[str] = []
     daily = pd.read_parquet(FX) if FX.exists() else None
+    if args.live and run is None:
+        print(f"--live needs {OUT / 'run.pkl'}.", file=sys.stderr)
+        return 2
+    g = run["greeks"].iloc[-1] if (args.live and run is not None) else None
 
-    def pick(value, fallback, name):
-        nonlocal placeholder
-        if value is not None:
-            return value
-        if fallback is None:
-            placeholder = True
-            print(f"Warning: no {name} given or cached, using a placeholder", file=sys.stderr)
-        return fallback
+    # spot
+    spot = args.spot
+    if spot is None:
+        if run is not None:
+            spot = float(run["market"].close.iloc[-1])
+        elif daily is not None:
+            spot = float(daily["close"].dropna().iloc[-1])
+        else:
+            print("No --spot given and no price data found.", file=sys.stderr)
+            return 2
+    ref_date = (run["market"].close.index[-1] if run is not None else
+                (daily["close"].dropna().index[-1] if daily is not None else None))
 
-    cached_usd = cached_jpy = None
-    if args.r_usd is None or args.r_jpy is None:
+    # rates from the FRED cache
+    usd = jpy = None
+    if FRED.exists() and (args.r_usd is None or args.r_jpy is None or run is None):
         try:
             from . import rates
-            cached_usd = float(rates.usd_rate(FRED).dropna().iloc[-1]) if args.r_usd is None else None
-            cached_jpy = float(rates.jpy_rate(FRED).dropna().iloc[-1]) if args.r_jpy is None else None
+            usd, jpy = rates.usd_rate(FRED), rates.jpy_rate(FRED)
         except Exception:
             pass
-    r_usd = pick(args.r_usd, cached_usd, "USD rate")
-    r_jpy = pick(args.r_jpy, cached_jpy, "JPY rate")
-    r_usd = 0.035 if r_usd is None else r_usd
-    r_jpy = 0.0 if r_jpy is None else r_jpy
-    sigma = args.sigma
-    if sigma is None:
-        sigma = float(study.vol_inputs(daily)["har"].dropna().iloc[-1]) if daily is not None else 0.10
-    kappa = args.kappa
-    if kappa is None:
-        try:
-            kappa = float(json.loads((OUT / "results.json").read_text())["kappa"])
-        except Exception:
-            kappa = 0.02
-    snap = today.snapshot(args.spot, r_usd, r_jpy, args.basis, sigma, args.strike, args.tau, kappa, None,
-                          date=args.date, placeholder=placeholder)
-    path = today.render_html(snap, OUT / "today.html")
+
+    def cached(series, name):
+        if series is None:
+            fb.append(name)
+            return None
+        s = series.dropna()
+        if args.live and ref_date is not None:
+            return float(rates.on_days(s, pd.DatetimeIndex([ref_date])).iloc[0])
+        return float(s.iloc[-1])
+
+    r_usd = args.r_usd if args.r_usd is not None else cached(usd, "r_usd")
+    r_jpy = args.r_jpy if args.r_jpy is not None else cached(jpy, "r_jpy")
+    if r_usd is None:
+        r_usd = 0.035
+    if r_jpy is None:
+        r_jpy = 0.0
+    for name in fb:
+        print(f"Warning: no {name} given or cached, using a default", file=sys.stderr)
+
+    # basis, sigma, strike, tenor, kappa
+    if args.basis is not None:
+        basis = args.basis
+    elif run is not None:
+        basis = float(run["market"].basis)
+    else:
+        basis = 0.0030
+        fb.append("basis")
+    if args.sigma is not None:
+        sigma = args.sigma
+    elif g is not None:
+        sigma = float(g["sigma"])
+    elif run is not None:
+        sigma = float(run["vols"]["har"].dropna().iloc[-1])
+    elif daily is not None and "rv" in daily:
+        sigma = float(study.vol_inputs(daily)["har"].dropna().iloc[-1])
+    else:
+        sigma = 0.10
+        fb.append("sigma")
+    strike = args.strike if args.strike is not None else (float(g["strike"]) if g is not None else None)
+    tau = args.tau if args.tau is not None else (float(g["tau"]) if g is not None else 1.0)
+    if args.kappa is not None:
+        kappa = args.kappa
+    elif run is not None:
+        kappa = float(run["kappa"])
+    elif _results_kappa() is not None:
+        kappa = _results_kappa()
+    else:
+        kappa = 0.02
+        fb.append("kappa")
+        print("Warning: no kappa from a real run, using a default of 0.02", file=sys.stderr)
+
+    overridden = args.r_usd is not None or args.r_jpy is not None or args.basis is not None
+    cost63 = _cost63(run, daily, usd, jpy, basis, overridden)
+    date = str(ref_date.date()) if (args.live and ref_date is not None) else args.date
+    placeholder = bool({"r_usd", "r_jpy"} & set(fb))
+    out_dir = Path(args.out) if args.out else (OUT / "placeholder" if placeholder else OUT)
+    if placeholder and _is_root(out_dir):
+        print(f"Refusing to write a page built on default rates into {OUT}/.", file=sys.stderr)
+        return 2
+    snap = today.snapshot(spot, r_usd, r_jpy, basis, sigma, strike, tau, kappa, cost63, date=date,
+                          placeholder=placeholder, fallbacks=fb, live=args.live)
+    path = today.render_html(snap, out_dir / "today.html")
     print(f"Wrote {path}: hedge ratio {snap['hedge_ratio'] * 100:.1f}%")
     return 0
 
@@ -97,20 +225,31 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("build-fx", help="build data/usdjpy_daily.parquet from HistData zips")
     a.add_argument("--histdata-dir", required=True)
     a.set_defaults(fn=cmd_build_fx)
-    r = sub.add_parser("run", help="run the study and write outputs/")
-    r.add_argument("--placeholder-rates", action="store_true", help="synthetic flat rates, outputs labelled")
+    r = sub.add_parser("run", help="run the study once and write outputs/")
+    r.add_argument("--placeholder-rates", action="store_true",
+                   help="synthetic flat rates; writes to outputs/placeholder, never outputs/")
     r.add_argument("--n-boot", type=int, default=10_000)
+    r.add_argument("--out", help="output directory (default outputs, or outputs/placeholder)")
+    r.add_argument("--force", action="store_true", help="overwrite an existing run.pkl")
     r.set_defaults(fn=cmd_run)
+    d = sub.add_parser("render", help="redraw charts and report from outputs/run.pkl without re-running")
+    d.add_argument("--run", help="pickle to load (default outputs/run.pkl)")
+    d.add_argument("--out", help="output directory (default: the pickle's directory)")
+    d.add_argument("--placeholder", action="store_true", help="label as synthetic (implied for outputs/placeholder)")
+    d.set_defaults(fn=cmd_render)
     t = sub.add_parser("today", help="hedge ratio and Greeks for a spot level")
-    t.add_argument("--spot", type=float, required=True)
+    t.add_argument("--spot", type=float, help="default: last close in the data")
     t.add_argument("--r-usd", type=float)
     t.add_argument("--r-jpy", type=float)
-    t.add_argument("--basis", type=float, default=0.0030)
+    t.add_argument("--basis", type=float, help="default: 0.0030 (or the run's basis)")
     t.add_argument("--sigma", type=float)
     t.add_argument("--strike", type=float)
-    t.add_argument("--tau", type=float, default=1.0)
+    t.add_argument("--tau", type=float)
     t.add_argument("--kappa", type=float)
     t.add_argument("--date")
+    t.add_argument("--live", action="store_true",
+                   help="take strike, tenor and volatility from the last row of the backtest")
+    t.add_argument("--out", help="output directory (default outputs)")
     t.set_defaults(fn=cmd_today)
     args = p.parse_args(argv)
     return args.fn(args)

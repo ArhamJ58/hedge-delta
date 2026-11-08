@@ -5,7 +5,7 @@ import time
 
 import requests
 
-USER_AGENT = "weekend-mark-research/0.1 (student research project)"
+USER_AGENT = "hedge-delta-research/0.1 (student research project)"
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
 

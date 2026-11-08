@@ -1,4 +1,4 @@
-"""House style for Weekend Mark exhibits: sell-side look, one palette, one page frame.
+"""House style for the Hedge Delta exhibits: sell-side look, one palette, one page frame.
 
 Everything visual that is shared lives here (palette, rcParams, title block, source line,
 synthetic tag, event markers, number formats). charts.py only draws data.
@@ -17,11 +17,11 @@ import numpy as np  # noqa: E402
 from cycler import cycler  # noqa: E402
 
 # --- palette ---------------------------------------------------------------------------
-INK = "#111418"      # real FX
-NAVY = "#12355B"     # crypto-implied, the mark
-STEEL = "#8C949C"    # Friday close, baselines
-AMBER = "#C27A0E"    # events, the single highlight
-SHADE = "#F2F4F6"    # FX-closed period
+INK = "#111418"      # primary text, unhedged line
+NAVY = "#12355B"     # SP, the strategy
+STEEL = "#8C949C"    # baselines
+AMBER = "#C27A0E"    # events, strike, the single highlight
+SHADE = "#EEF0F3"    # episode shading
 GRID = "#D9DCE0"
 TEXT_2 = "#444B52"   # tick and axis text, darker than STEEL for legibility
 NAVY_TINT = "#CBD5E1"  # light navy for filled ranges
@@ -30,8 +30,7 @@ SOURCE = "Source: HistData, FRED, Hedge Delta calculations."
 SYNTH_PREFIX = "Synthetic data for illustration. "
 SIGNATURE = "Hedge Delta | Arham Jain"
 
-EXHIBIT_SIZE = (6.0, 3.375)   # 1200x675 px at 200 dpi
-SHEET_SIZE = (5.4, 6.75)      # 1080x1350 px at 200 dpi
+EXHIBIT_SIZE = (8.0, 5.0)   # 1600x1000 px at 200 dpi
 DPI = 200
 
 RC = {
@@ -39,23 +38,28 @@ RC = {
     "figure.facecolor": "white", "axes.facecolor": "white", "savefig.facecolor": "white",
     "font.family": "sans-serif",
     "font.sans-serif": ["Arial", "Liberation Sans", "Helvetica", "DejaVu Sans"],
-    "font.size": 8.5, "axes.titlesize": 12, "axes.titleweight": "bold",
-    "axes.labelsize": 8.5, "axes.labelcolor": TEXT_2,
-    "xtick.labelsize": 8.5, "ytick.labelsize": 8.5,
+    "font.size": 11, "axes.titlesize": 15, "axes.titleweight": "bold",
+    "axes.labelsize": 11, "axes.labelcolor": TEXT_2,
+    "xtick.labelsize": 11, "ytick.labelsize": 11,
     "xtick.color": STEEL, "ytick.color": STEEL,
     "xtick.labelcolor": TEXT_2, "ytick.labelcolor": TEXT_2, "text.color": INK,
     "axes.spines.top": False, "axes.spines.left": False, "axes.spines.right": False,
-    "axes.edgecolor": INK, "axes.linewidth": 0.8,
+    "axes.edgecolor": INK, "axes.linewidth": 0.9,
     "ytick.left": False, "ytick.right": True, "ytick.labelleft": False, "ytick.labelright": True,
-    "xtick.direction": "out", "xtick.major.size": 3, "ytick.major.size": 0,
-    "ytick.major.pad": 4,
-    "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID, "grid.linewidth": 0.5,
+    "xtick.direction": "out", "xtick.major.size": 3.5, "ytick.major.size": 0,
+    "ytick.major.pad": 5,
+    "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID, "grid.linewidth": 0.6,
     "axes.axisbelow": True, "axes.unicode_minus": True,
-    "lines.linewidth": 1.3, "lines.solid_capstyle": "butt", "lines.solid_joinstyle": "miter",
-    "lines.markersize": 3.5,
-    "legend.frameon": False, "legend.fontsize": 7.5, "legend.loc": "upper left",
+    "lines.linewidth": 1.6, "lines.solid_capstyle": "butt", "lines.solid_joinstyle": "miter",
+    "lines.markersize": 5,
+    "legend.frameon": False, "legend.fontsize": 11, "legend.loc": "upper left",
     "axes.prop_cycle": cycler(color=[NAVY, STEEL, AMBER, INK]),
 }
+
+TITLE_SIZE = 16
+UNITS_SIZE = 10.5
+FOOT_SIZE = 9
+FOOT_LEAD = 0.16     # inches between footer lines
 
 
 def apply() -> None:
@@ -64,14 +68,14 @@ def apply() -> None:
 
 # --- number formats ----------------------------------------------------------------------
 def bp(value: float, signed: bool = True) -> str:
-    """Basis points, no decimals, true minus: +157, −42, 0."""
+    """Basis points, no decimals, true minus: +157, \u221242, 0."""
     if value is None or not np.isfinite(value):
         return "n/a"
     r = int(round(value))
     if r == 0:
         return "0"
     text = f"{abs(r):,}"
-    return (("+" if r > 0 else "−") if signed else ("−" if r < 0 else "")) + text
+    return (("+" if r > 0 else "\u2212") if signed else ("\u2212" if r < 0 else "")) + text
 
 
 def px(value: float, digits: int = 2) -> str:
@@ -94,19 +98,19 @@ class Page:
     Draw into axes made with `rect(...)`, then call `finish()` once.
     """
 
-    MARGIN = 0.3
+    MARGIN = 0.4
 
     def __init__(self, title: str, units: str, note: str = "", synthetic: bool = False,
-                 size: tuple[float, float] = EXHIBIT_SIZE, title_size: float = 12):
+                 size: tuple[float, float] = EXHIBIT_SIZE, title_size: float = TITLE_SIZE):
         apply()
         self.fig = plt.figure(figsize=size, dpi=DPI)
         self.w, self.h = size
         self.title, self.units, self.synthetic = title, units, synthetic
         self.title_size = title_size
         src = (SYNTH_PREFIX if synthetic else "") + SOURCE
-        self.src_lines = textwrap.wrap(src, 78)
-        self.note_lines = textwrap.wrap(note, 100) if note else []
-        self.block_bottom = 0.60   # y of the hairline under the title block, inches from top
+        self.src_lines = textwrap.wrap(src, 70)
+        self.note_lines = textwrap.wrap(note, 112) if note else []
+        self.block_bottom = 0.86   # y of the hairline under the title block, inches from top
 
     # inches helpers
     def fx(self, inches: float) -> float:
@@ -117,9 +121,9 @@ class Page:
 
     @property
     def foot_height(self) -> float:
-        return 0.10 + 0.12 * (len(self.src_lines) + len(self.note_lines))
+        return 0.12 + FOOT_LEAD * (len(self.src_lines) + len(self.note_lines))
 
-    def rect(self, left: float = 0.30, right: float = 0.52, top: float = 0.14, bottom: float = 0.32,
+    def rect(self, left: float = 0.40, right: float = 0.62, top: float = 0.14, bottom: float = 0.38,
              above: float = 0.0) -> list[float]:
         """Axes rectangle (figure fractions). left/right: margins; top: gap under the hairline;
         bottom: room for tick labels above the footer; above: extra room (legend row)."""
@@ -130,34 +134,38 @@ class Page:
     def axes(self, **kw):
         return self.fig.add_axes(self.rect(**kw))
 
-    def _fit(self, text, size: float, max_in: float, renderer) -> None:
-        while size > 9.5 and text.get_window_extent(renderer).width / DPI > max_in:
+    @staticmethod
+    def _fit(text, size: float, floor: float, max_in: float, renderer) -> None:
+        while size > floor and text.get_window_extent(renderer).width / DPI > max_in:
             size -= 0.25
             text.set_fontsize(size)
 
     def finish(self, path: Path) -> Path:
         fig, m = self.fig, self.MARGIN
         renderer = fig.canvas.get_renderer()
-        # Title block
-        t = fig.text(self.fx(m), 1 - self.fy(0.17), self.title, fontsize=self.title_size,
+        room = self.w - 2 * m
+        t = fig.text(self.fx(m), 1 - self.fy(0.18), self.title, fontsize=self.title_size,
                      fontweight="bold", color=INK, ha="left", va="top")
-        self._fit(t, self.title_size, self.w - 2 * m - (1.0 if self.synthetic else 0), renderer)
-        fig.text(self.fx(m), 1 - self.fy(0.39), self.units, fontsize=8.5, color=STEEL, ha="left", va="top")
+        self._fit(t, self.title_size, 15, room - (1.4 if self.synthetic else 0), renderer)
+        u = fig.text(self.fx(m), 1 - self.fy(0.54), self.units, fontsize=UNITS_SIZE, color=TEXT_2,
+                     ha="left", va="top")
+        self._fit(u, UNITS_SIZE, 10, room, renderer)
         fig.add_artist(plt.Line2D([self.fx(m), 1 - self.fx(m)], [1 - self.fy(self.block_bottom)] * 2,
-                                  color=INK, lw=0.8, transform=fig.transFigure))
+                                  color=INK, lw=0.9, transform=fig.transFigure))
         if self.synthetic:
-            fig.text(1 - self.fx(m), 1 - self.fy(0.17), "SYNTHETIC DATA", fontsize=7, color=STEEL,
+            fig.text(1 - self.fx(m), 1 - self.fy(0.20), "SYNTHETIC DATA", fontsize=9, color=TEXT_2,
                      ha="right", va="top",
-                     bbox=dict(boxstyle="square,pad=0.35", facecolor="white", edgecolor=STEEL, lw=0.5))
+                     bbox=dict(boxstyle="square,pad=0.35", facecolor="white", edgecolor=TEXT_2, lw=0.6))
         # Footer: note lines above the source lines, signature bottom-right
-        y = 0.10
+        y = 0.12
         for line in reversed(self.src_lines):
-            fig.text(self.fx(m), self.fy(y), line, fontsize=7.5, color=STEEL, ha="left", va="bottom")
-            y += 0.12
-        fig.text(1 - self.fx(m), self.fy(0.10), SIGNATURE, fontsize=7.5, color=STEEL, ha="right", va="bottom")
+            fig.text(self.fx(m), self.fy(y), line, fontsize=FOOT_SIZE, color=TEXT_2, ha="left", va="bottom")
+            y += FOOT_LEAD
+        fig.text(1 - self.fx(m), self.fy(0.12), SIGNATURE, fontsize=FOOT_SIZE, color=TEXT_2, ha="right",
+                 va="bottom")
         for line in reversed(self.note_lines):
-            fig.text(self.fx(m), self.fy(y), line, fontsize=7.5, color=TEXT_2, ha="left", va="bottom")
-            y += 0.12
+            fig.text(self.fx(m), self.fy(y), line, fontsize=FOOT_SIZE, color=TEXT_2, ha="left", va="bottom")
+            y += FOOT_LEAD
         path = Path(path)
         fig.savefig(path, dpi=DPI)
         plt.close(fig)
@@ -165,21 +173,14 @@ class Page:
 
 
 # --- small helpers -----------------------------------------------------------------------
-def event_line(ax, x, letter: str, ymax: float = 1.0) -> None:
-    """Thin amber vertical line with a letter tag at the top (x in data units)."""
-    ax.axvline(x, color=AMBER, lw=0.8, zorder=2)
-    ax.text(x, ymax, f" {letter}", transform=ax.get_xaxis_transform(), color=AMBER, fontsize=8,
-            fontweight="bold", ha="left", va="top", zorder=6)
-
-
 def legend_above(ax, handles, labels, ncol: int | None = None):
-    return ax.legend(handles, labels, loc="lower left", bbox_to_anchor=(-0.005, 1.01), ncol=ncol or len(labels),
-                     columnspacing=1.4, handlelength=1.6, handletextpad=0.5, borderaxespad=0)
+    return ax.legend(handles, labels, loc="lower left", bbox_to_anchor=(-0.005, 1.02), ncol=ncol or len(labels),
+                     columnspacing=1.6, handlelength=1.8, handletextpad=0.5, borderaxespad=0)
 
 
 def sq_marker(color: str, label: str | None = None):
-    return plt.Line2D([], [], marker="s", ls="", color=color, markersize=4, label=label)
+    return plt.Line2D([], [], marker="s", ls="", color=color, markersize=6, label=label)
 
 
-def line_key(color: str, ls="-", lw=1.3):
+def line_key(color: str, ls="-", lw=1.6):
     return plt.Line2D([], [], color=color, ls=ls, lw=lw)
