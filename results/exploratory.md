@@ -1,10 +1,10 @@
 # Hedge Delta: exploratory checks
 
-Written after the primary result was known. These checks were specified in the pre-registration addendum (`prereg-v1.1`, plus A4.6 in `prereg-v1.2`) before they were run, and every one is reported here whatever it showed. None of them is a test of the hypothesis and none changes the verdict in results.md.
+Written after the primary result was known. These checks were specified in the pre-registration addendum (`prereg-v1.1`, plus A4.6 in `prereg-v1.2`) before they were run, and every one is reported here whatever it showed. None of them is a test of the hypothesis and none changes the verdict in results.md. The code for A4.1 to A4.5 was written after the `prereg-v1.1` tag. Those items were run once before A4.6 was added and again, with the same code, for the final numbers below; the two runs gave identical results.
 
 ## A4.1 Which years drive the result
 
-SP's lead over H-matched comes mostly from three years: 2024 (+5.0pt), 2022 (+2.7pt) and 2016 (+2.5pt). The other 8 years add −0.5pt between them. Each of the three had a big move in USD/JPY: the yen rallied in the first half of 2016, fell hard in 2022, and fell and then snapped back in mid-2024. SP raises its hedge as the dollar falls and cuts it as the dollar rises. That pays in large moves and costs a little in quiet years, which is what a long-gamma rule is expected to do.
+SP's lead over H-matched comes mostly from three years: 2024 (+5.0pt), 2022 (+2.7pt) and 2016 (+2.5pt). The other 8 years add −0.5pt between them. The gains line up with three moves: the yen rally in the first half of 2016, the dollar's climb through 2022, and the July to August 2024 reversal. SP raises its hedge as the dollar falls and cuts it as the dollar rises, so it gains when a move runs far in one direction or turns sharply. Large moves do not guarantee a gain. Realised volatility beat the forecast by more in the first quarter of 2020 than in any other test quarter, and SP still lost 1.1 points that year; 2023 had a wide range and only a small gain.
 
 | Year | SP | H-matched | Difference (pt) | ΔSharpe without this year | ΔCVaR5 without this year (pts) |
 |---|---:|---:|---:|---:|---:|
@@ -42,7 +42,7 @@ SP-ATM sets the strike at spot, so it hedges more on average (56%) and its gaps 
 
 ## A4.4 How much data would settle it
 
-The primary tail-loss interval is about 0.50 points wide on the side facing zero, against a gap of 0.47. Scaling the width by 1/√n, a sample about 1.1 times as long (12 years) would put the interval just clear of zero if the gap stayed the same, and one about 2.3 times as long (25 years) would give an 80% chance of clearing it if the true gap is 0.47 points. Tail loss is the average of the worst 6 of 134 periods, so the estimate moves a lot with a single bad month.
+The primary tail-loss interval is about 0.50 points wide on the side facing zero, against a gap of 0.47. Scaling the width by 1/√n, a sample about 1.15 times as long (12 years) would put the interval just clear of zero if the gap stayed the same, and one about 2.3 times as long (25 years) would give an 80% chance of clearing it if the true gap is 0.47 points. Tail loss is the average of the worst 6 of 134 periods, so the estimate moves a lot with a single bad month.
 
 ## A4.5 Japanese life insurers' hedge ratios (context)
 
@@ -74,11 +74,11 @@ In the locked run, forward gains and losses go into yen cash and the USD asset i
 | H0 | 1.00 | 1.00 | 1.00 |
 | H100 | 1.14 | 1.97 | 2.03 |
 
-H-matched ends up holding more dollars than SP, which makes its yen-strength tail worse. To separate that from the hedge rule, this check converts all yen cash into the USD asset at each month-end roll.
+H-matched ends up holding more dollars than SP, which adds to its losses when the yen strengthens. To separate that from the hedge rule, this check converts all yen cash into the USD asset at each month-end roll. Two small departures from an exact reset: that day's trading cost is charged after the conversion, so cash ends the day at minus the cost, and SP keeps its forward notional until its band next triggers, so its hedge on the new asset size can be off by up to 2.6 points (0.09 on average).
 
 | Asset | Sharpe SP / H-matched | Tail loss SP / H-matched | ΔSharpe | Sharpe 95% CI | ΔCVaR5 (pts) | CVaR5 95% CI (pts) |
 |---|---:|---:|---:|---:|---:|---:|
 | T-bill | 0.67 / 0.51 | 2.65% / 2.94% | 0.16 | [0.03, 0.30] | −0.29 | [−0.63, 0.13] |
 | 10y Treasury | 0.26 / 0.13 | 3.13% / 3.19% | 0.14 | [0.03, 0.26] | −0.07 | [−0.41, 0.07] |
 
-The Sharpe gain holds with resizing (+0.16 on T-bills, +0.14 on the Treasury). The tail-loss gap shrinks: −0.29pt on T-bills and −0.07pt on the Treasury, both with intervals that include zero. Part of the primary tail-loss gap came from H-matched carrying more dollars by the end, not from the timing of the hedge.
+The Sharpe gain holds with resizing (+0.16 on T-bills, +0.14 on the Treasury). The tail-loss gap shrinks: −0.29pt on T-bills and −0.07pt on the Treasury, both with intervals that include zero. Part of the primary tail-loss gap, about 40% of it on T-bills, came from H-matched carrying more dollars by the end rather than from the timing of the hedge.

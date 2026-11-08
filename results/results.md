@@ -93,7 +93,7 @@ Win: no.
 - In the design period (2006 to 2015) no kappa lowered tail loss against H-matched: ΔCVaR5 was +0.07 to +0.48 points across the grid. Kappa 0.01 was chosen by the pre-registered rule.
 - Interest rates are FRED series: a 3-month T-bill for USD and a monthly OECD interbank rate for JPY. DTB3 is quoted on a discount basis and is used as if it were a continuous rate.
 - The basis is a constant. In practice it widens in stress, which is when SP raises its hedge, so the cost of those hedges is understated.
-- SP-trail, which swaps the HAR forecast for trailing 63-day volatility, has a Sharpe ratio of 0.68 against 0.67 for SP. The HAR forecast adds little; the shape of the delta curve does the work.
+- SP-trail, which swaps the HAR forecast for trailing 63-day volatility, has a Sharpe ratio of 0.68 against 0.67 for SP. The HAR forecast adds little.
 - Some episode results are within a quarter of a point of H-matched: GFC (SP −13.2%, H-matched −13.4%), Tohoku (SP 0.6%, H-matched 0.8%). The episode count treats these as full wins or losses.
 - Hedge gains and losses are settled into yen cash and the USD asset is never resized, as the pre-registration specifies. A book that keeps losing on its forwards therefore borrows yen and ends up holding USD assets worth more than its wealth. Check A4.6 in exploratory.md re-runs SP against H-matched with the asset resized every month.
 
@@ -129,7 +129,7 @@ Figure 7. Basis points a year on average USD asset value, in JPY. Carry is the c
 
 ## Pre-declared items run after the result
 
-These three items were listed in the pre-registration but not run on 30 Oct. Their method was written down and tagged (`prereg-v1.1`) on 9 Nov before they were run. They have no pass or fail rule and do not change the verdict above.
+These three items were listed in the pre-registration but left out of the primary run on 8 Nov. Their method was written down and tagged (`prereg-v1.1`) on 9 Nov, and the code for them was written after that tag. They have no pass or fail rule and do not change the verdict above.
 
 ### Greeks breakdown of the protection
 
@@ -145,11 +145,11 @@ Realised volatility was below the HAR forecast in 30 of 43 test quarters, so on 
 | Vega | −17 |
 | Band (held ratio minus target) | −6 |
 | 1-month vs 1-year forward | −13 |
-| Taylor residual | 18 |
+| Residual | −18 |
 | Hedge P&L (forwards, before trading costs) | −160 |
 | Trading costs | −2 |
 
-Hedge P&L = put value change − gamma − theta − vega − residual + band + forward gap, exactly, day by day. The residual is the part of the put's move that the second-order expansion misses. Each reset buys a fresh 1-year put worth about 363bp of spot, but SP never holds it; this is accounting under the model's own volatility.
+Hedge P&L = put value change − gamma − theta − vega + band + forward gap + residual, exactly, day by day. The residual is minus the part of the put's move that the second-order expansion misses. Each reset sets up a fresh 1-year put worth about 358bp of spot, but SP never holds it; this is accounting under the model's own volatility.
 
 ### 10-year Treasury as the asset
 
@@ -172,7 +172,7 @@ Band half-width c·(λ·S·Γ²)^(1/3), with c = 2.504 fixed so the average band
 | 2x | 0.058 | 2.56 / 2.65 | 4.1 / 4.2 | 0.16 | −0.53 | [−0.96, 0.03] |
 | 4x | 0.074 | 2.35 / 2.65 | 7.9 / 8.4 | 0.13 | −0.43 | [−0.88, 0.13] |
 
-At 1x costs the upper end of the tail-loss interval rounds to zero. The band changes little: trading costs are a few bp a year either way, so where the band sits barely matters at these cost levels.
+At 1x costs the upper end of the tail-loss interval is −0.0004 points, just below zero; there is no pass rule for this item. The band changes little: trading costs are a few bp a year either way, so where the band sits barely matters at these cost levels.
 
 ![Theta and gamma of the reference put by year](charts/fig8_greeks_cost.png)
 
