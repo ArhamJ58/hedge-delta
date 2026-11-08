@@ -44,8 +44,9 @@ def align_weeks(m1: pd.Series) -> tuple[pd.Series, pd.Series]:
     shifts = {}
     for wk in first.index:
         friday = pd.Timestamp(wk.end_time.date())
-        sunday_open = (friday - pd.Timedelta(days=5)).tz_localize(NEW_YORK) + pd.Timedelta(hours=17)
-        friday_close = friday.tz_localize(NEW_YORK) + pd.Timedelta(hours=17)
+        # Wall-clock 17:00 first, then localise, so DST-change Sundays are right.
+        sunday_open = (friday - pd.Timedelta(days=5) + pd.Timedelta(hours=17)).tz_localize(NEW_YORK)
+        friday_close = (friday + pd.Timedelta(hours=17)).tz_localize(NEW_YORK)
         off = (first[wk] - sunday_open) / pd.Timedelta(hours=1)
         if abs(off) > 2.5:
             off = (last[wk] - friday_close) / pd.Timedelta(hours=1)
@@ -88,11 +89,6 @@ def daily_from_m1(m1: pd.Series) -> pd.DataFrame:
 
 
 def build_daily(zips: list[Path]) -> pd.DataFrame:
-    parts = []
-    for z in sorted(zips):
-        fixed, _ = align_weeks(read_histdata_m1(Path(z)))
-        parts.append(daily_from_m1(fixed))
-    daily = pd.concat(parts)
-    # A session split across two yearly files: keep the row with more bars.
-    daily = daily.sort_values("bars").groupby(level=0).last().sort_index()
-    return daily
+    m1 = pd.concat([read_histdata_m1(Path(z)) for z in sorted(zips)])
+    fixed, _ = align_weeks(m1)        # one pass, so sessions spanning two files stay whole
+    return daily_from_m1(fixed)

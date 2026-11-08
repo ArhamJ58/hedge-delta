@@ -41,8 +41,8 @@ def vol_inputs(daily: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def endpoint(sp: pd.DataFrame, base: pd.DataFrame, r_jpy: pd.Series, period, n_boot=2000) -> dict:
-    a = mt.daily_returns(sp["wealth_jpy"].loc[period[0]:period[1]])
-    b = mt.daily_returns(base["wealth_jpy"].loc[period[0]:period[1]])
+    a = mt.daily_returns(mt.window(sp, *period)["wealth_jpy"])
+    b = mt.daily_returns(mt.window(base, *period)["wealth_jpy"])
     rf = (r_jpy.reindex(a.index).ffill() / mt.ANN)
     return mt.paired_bootstrap(a, b, rf, n_boot=n_boot)
 
@@ -64,7 +64,7 @@ def run_all(daily: pd.DataFrame, r_usd: pd.Series, r_jpy: pd.Series, out_dir: Pa
         f = sp(st.SyntheticPutParams(kappa=k))
         h_bar = float(f["h"].loc[DESIGN[0]:DESIGN[1]].mean())
         base = run(market, st.constant(h_bar), "H-matched-design").frame
-        e = endpoint(f, base, rj, DESIGN, n_boot=min(n_boot, 2000))
+        e = endpoint(f, base, rj, DESIGN, n_boot=n_boot)
         selection.append({"kappa": k, "h_bar": h_bar, **e})
     sel = pd.DataFrame(selection)
     ok = sel[sel["d_sharpe"] >= 0]
@@ -101,15 +101,15 @@ def run_all(daily: pd.DataFrame, r_usd: pd.Series, r_jpy: pd.Series, out_dir: Pa
         c = Costs(scale=scale)
         f = sp(params, costs=c)
         hm = run(market, st.constant(float(f["h"].loc[TEST[0]:TEST[1]].mean())), "Hm", c).frame
-        robust.append({"check": f"costs x{scale:g}", **endpoint(f, hm, rj, TEST, n_boot=min(n_boot, 2000))})
+        robust.append({"check": f"costs x{scale:g}", **endpoint(f, hm, rj, TEST, n_boot=n_boot)})
     for b in BASES:
         mk = Market(close, r_usd, r_jpy, basis=b)
         f = sp(params, mkt=mk)
         hm = run(mk, st.constant(float(f["h"].loc[TEST[0]:TEST[1]].mean())), "Hm").frame
-        robust.append({"check": f"basis {b * 1e4:.0f}bp", **endpoint(f, hm, mk.r_jpy, TEST, n_boot=min(n_boot, 2000))})
+        robust.append({"check": f"basis {b * 1e4:.0f}bp", **endpoint(f, hm, mk.r_jpy, TEST, n_boot=n_boot)})
     f = sp(params, lag=True)
     hm = run(market, st.constant(float(f["h"].loc[TEST[0]:TEST[1]].mean())), "Hm").frame
-    robust.append({"check": "next-close execution", **endpoint(f, hm, rj, TEST, n_boot=min(n_boot, 2000))})
+    robust.append({"check": "next-close execution", **endpoint(f, hm, rj, TEST, n_boot=n_boot)})
     robust = pd.DataFrame(robust)
 
     greeks = pd.DataFrame(greeks_log, columns=["date", "h_target", "strike", "tau", "sigma"]).set_index("date")

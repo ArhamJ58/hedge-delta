@@ -35,13 +35,23 @@ class Market:
 
     def __post_init__(self):
         idx = self.close.index
-        self.r_usd = self.r_usd.reindex(idx).ffill()
-        self.r_jpy = self.r_jpy.reindex(idx).ffill()
+        # Keep the full rate history so look-back averages at the start of the sample have data.
+        days = pd.bdate_range(min(self.r_usd.index.min(), self.r_jpy.index.min(), idx.min()), idx.max())
+        full_u = self.r_usd.sort_index().reindex(self.r_usd.index.union(days)).ffill().reindex(days)
+        full_j = self.r_jpy.sort_index().reindex(self.r_jpy.index.union(days)).ffill().reindex(days)
+        self.cost_history = (full_u - full_j + self.basis).dropna()
+        self.r_usd = self.r_usd.reindex(self.r_usd.index.union(idx)).ffill().reindex(idx)
+        self.r_jpy = self.r_jpy.reindex(self.r_jpy.index.union(idx)).ffill().reindex(idx)
 
     @property
     def cost(self) -> pd.Series:
-        """Annual hedging cost to the JPY investor, decimal."""
+        """Annual hedging cost to the JPY investor, decimal, on trading days."""
         return self.r_usd - self.r_jpy + self.basis
+
+    def cost_average(self, days: int) -> pd.Series:
+        """Mean cost over the previous `days` business days, known at each trading day (lagged one day)."""
+        avg = self.cost_history.rolling(days, min_periods=20).mean().shift(1)
+        return avg.reindex(avg.index.union(self.close.index)).ffill().reindex(self.close.index)
 
 
 def month_end_flags(index: pd.DatetimeIndex) -> np.ndarray:
@@ -92,8 +102,9 @@ def run(market: Market, strategy: Strategy, name: str, costs: Costs = Costs(),
         cash += hedge_pnl
         carry_cost = N * S[i] * (ru[i] - rj[i] + c) * dt  # for reporting only
         tcost = 0.0
-        if roll[i] and N > 0:                            # roll lots to the next month-end
-            tcost += abs(N) * costs.roll_pips * PIP * costs.scale
+        if roll[i]:                                      # roll lots to the next month-end
+            if N > 0:
+                tcost += abs(N) * costs.roll_pips * PIP * costs.scale
             maturity = next_month_end(ts)
             tau = max((maturity - ts).days, 0) / 365.0
             F = S[i] * np.exp((rj[i] - ru[i] - c) * tau)

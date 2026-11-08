@@ -42,7 +42,7 @@ def synthetic_put(market: Market, sigma: pd.Series, params: SyntheticPutParams, 
     idx = market.close.index
     S = market.close.to_numpy(float)
     ru, rj = market.r_usd.to_numpy(float), market.r_jpy.to_numpy(float)
-    cost63 = market.cost.rolling(COST_LOOKBACK, min_periods=20).mean().shift(1).clip(lower=0).to_numpy()
+    cost63 = market.cost_average(COST_LOOKBACK).clip(lower=0).to_numpy()
     sig = sigma.reindex(idx).shift(1).ffill().to_numpy(float)     # forecast made at t-1
     ret5 = np.log(market.close).diff(5).to_numpy()
     resets = quarter_resets(idx)
@@ -73,7 +73,7 @@ def constant(h: float):
 
 
 def cheap_hedge(market: Market):
-    cost63 = market.cost.rolling(COST_LOOKBACK, min_periods=20).mean().shift(1).to_numpy()
+    cost63 = market.cost_average(COST_LOOKBACK).to_numpy()
 
     def rule(i: int, state: dict):
         if i == 0 or state["roll"]:
