@@ -1,4 +1,4 @@
-"""Garman–Kohlhagen FX options. S, K in JPY per USD; r_d = JPY rate, r_f = USD rate (continuous, decimal).
+"""Garman-Kohlhagen FX options. S, K in JPY per USD; r_d = JPY rate, r_f = USD rate (continuous, decimal).
 
 Vectorised: every argument can be a float or a numpy array.
 """
