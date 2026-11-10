@@ -50,7 +50,7 @@ def load_series(series_dir: Path, name: str) -> pd.DataFrame:
     path = series_dir / f"{name}.parquet"
     if not path.exists():
         raise FileNotFoundError(
-            f"Missing {path}. Download or import the {name} series first (see README, step 2)."
+            f"Missing {path}. Build it first with `python -m hedge_delta build-fx`."
         )
     frame = pd.read_parquet(path)
     if frame.index.tz is None:
